@@ -35,6 +35,11 @@ class FormState(val form: SiteForm) {
 
     val isChanged: Boolean get() = values != initial || others.values.any { it.isNotEmpty() } || recipients != initialRecipients
 
+    /** What [field] had when the page was read. */
+    fun before(field: SiteForm.Field): String = initial[field].orEmpty()
+
+    fun isChanged(field: SiteForm.Field): Boolean = values[field] != initial[field]
+
     operator fun get(field: SiteForm.Field): String = values[field].orEmpty()
     operator fun set(field: SiteForm.Field, value: String) { values[field] = value }
 

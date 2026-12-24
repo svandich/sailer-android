@@ -22,7 +22,7 @@ class Downloader(private val context: Context) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    suspend fun download(url: String): Saved = SiteClient(context).download(url) { name, type, body ->
+    suspend fun download(url: String, post: List<Pair<String, String>>? = null): Saved = SiteClient(context).download(url, post) { name, type, body ->
         val fallback = Uri.parse(url).lastPathSegment?.takeIf { '.' in it }?.replace(Regex("^\\d{12}_[0-9A-F]+__"), "") ?: "u-cursos"
         val safeName = (name ?: fallback).replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_").trimStart('.').ifEmpty { "u-cursos" }
         val extension = safeName.substringAfterLast('.', "").lowercase()

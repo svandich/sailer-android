@@ -43,8 +43,8 @@ class SiteClient(private val context: Context) {
     }
 
     /** Calls [save] with the file's name, type and content. */
-    suspend fun <T> download(url: String, save: (name: String?, type: String, body: InputStream) -> T): T = withContext(Dispatchers.IO) {
-        request(url, null, false, null) { connection, _ ->
+    suspend fun <T> download(url: String, post: List<Pair<String, String>>? = null, save: (name: String?, type: String, body: InputStream) -> T): T = withContext(Dispatchers.IO) {
+        request(url, post, false, null) { connection, _ ->
             val type = connection.contentType.orEmpty().substringBefore(';').trim()
             connection.inputStream.use { save(fileName(connection.getHeaderField("Content-Disposition")), type, it) }
         }

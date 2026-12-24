@@ -173,6 +173,24 @@
     <string name="page_search">Search</string>
     <string name="page_confirm">%1$s?</string>
 
+    <string name="roster_save">Save (%1$d)</string>
+    <string name="roster_saving">Saving…</string>
+    <string name="roster_mark_all">Mark everyone</string>
+    <string name="roster_marked">Everyone: %1$s</string>
+    <string name="roster_undo">Undo</string>
+    <string name="roster_comment">Comment for %1$s</string>
+    <string name="roster_note">Remarks for %1$s</string>
+    <string name="roster_comment_done">Done</string>
+    <string name="roster_invalid">The grade of %1$s must be between %2$s and %3$s</string>
+    <string name="roster_gone">No longer in the course</string>
+    <string name="roster_changed_there">The list changed on the site, and someone you made changes for is missing. Nothing was saved.</string>
+    <string name="roster_not_saved">The site didn\'t save the changes for: %1$s. They are still here, unsaved.</string>
+    <string name="roster_discard">Discard the unsaved changes?</string>
+    <string name="roster_confirm">Save these changes?</string>
+    <string name="roster_confirm_yes">Save</string>
+    <string name="roster_comment_changed">comment</string>
+    <string name="roster_state">%1$s, %2$s</string>
+
     <string name="form_required">Fill in this field</string>
     <string name="form_none">Not specified</string>
     <string name="form_other">Type another</string>

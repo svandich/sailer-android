@@ -31,7 +31,9 @@ import cl.erz.sailer.page.Role
 import cl.erz.sailer.page.Openings
 import cl.erz.sailer.page.Part
 import cl.erz.sailer.page.Pill
+import cl.erz.sailer.page.RosterState
 import cl.erz.sailer.page.Series
+import cl.erz.sailer.page.SiteForm
 import cl.erz.sailer.page.Star
 import cl.erz.sailer.page.Switch
 import cl.erz.sailer.page.Thread
@@ -66,6 +68,12 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         fun formView(block: Block.Form): View
         /** Opens or closes [fold]. */
         fun onFold(fold: Block.Fold)
+        /** What's been filled in of the page's [Roster], if it has one. */
+        val rosterState: RosterState?
+        /** Something in [rosterState] was changed on screen. */
+        fun onRosterChanged()
+        fun onComment(entry: Block.Entry)
+        fun onMarkAll()
         /** Shows [url] here instead of this page: a filter, a search. */
         fun onReload(url: String)
     }
@@ -210,6 +218,8 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         is Block.Filter -> TYPE_FILTER
         is Block.Search -> TYPE_SEARCH
         is Block.Form -> TYPE_FORM
+        is Block.Entry -> TYPE_ENTRY
+        is Block.Tally -> TYPE_TALLY
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -217,6 +227,7 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         val inflater = LayoutInflater.from(context)
         val view = when (viewType) {
             TYPE_FOLD -> inflater.inflate(R.layout.item_page_fold, parent, false)
+            TYPE_ENTRY -> inflater.inflate(R.layout.item_page_entry, parent, false)
             TYPE_ITEM -> inflater.inflate(R.layout.item_page_row, parent, false)
             TYPE_POST -> inflater.inflate(R.layout.item_page_post, parent, false)
             TYPE_SHARES -> inflater.inflate(R.layout.item_page_shares, parent, false)
@@ -303,6 +314,8 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
             is Block.Switches -> bindSwitches(view as LinearLayout, block)
             is Block.Filter -> bindFilter(view as FrameLayout, block)
             is Block.Search -> bindSearch(view as EditText, block)
+            is Block.Entry -> bindEntry(view, block, holder)
+            is Block.Tally -> bindTally(view as LinearLayout)
             is Block.Form -> listener.formView(block).let { form ->
                 (form.parent as? ViewGroup)?.removeView(form)
                 (view as FrameLayout).removeAllViews()
@@ -399,6 +412,174 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         }
         view.setOnClickListener { action?.invoke() }
         view.isClickable = action != null
+    }
+
+    // --- Rosters ---
+
+    /** Someone's row changed from elsewhere: a comment, everyone marked at once. */
+    fun showChanges(entry: Block.Entry? = null) {
+        blocks.forEachIndexed { i, block -> if (block is Block.Tally || (block is Block.Entry && (entry == null || block == entry))) notifyItemChanged(i, ROSTER) }
+    }
+
+    private fun bindTally(view: LinearLayout) {
+        view.removeAllViews()
+        val context = view.context
+        val tally = listener.rosterState?.tally(blocks.filterIsInstance<Block.Entry>().ifEmpty { return }) ?: return
+        val shown = tally.filter { (_, count) -> count > 0 }
+        view.addView(ChipGroup(context).apply {
+            chipSpacingHorizontal = dp(6)
+            chipSpacingVertical = dp(4)
+            bindPills(this, emptyList(), shown.map { (state, count) -> Pill("${state.label}: $count", state.tone) })
+        })
+        view.addView(LinearLayout(context).also { bar -> bindParts(bar, shown.map { (state, count) -> Part(state.label, count.toFloat(), state.tone) }) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, view.dp(8)).apply { topMargin = view.dp(8) })
+        view.addView(ChipGroup(context).apply { bindLinks(this, emptyList(), extra = context.getString(R.string.roster_mark_all) to listener::onMarkAll) })
+    }
+
+    private fun bindEntry(view: View, entry: Block.Entry, holder: Holder) {
+        val context = view.context
+        val state = listener.rosterState
+        view.findViewById<TextView>(R.id.title).apply {
+            text = entry.person.name
+            paintFlags = if (entry.isGone) paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and android.graphics.Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            alpha = if (entry.isGone) 0.6f else 1f
+            contentDescription = if (entry.isGone) context.getString(R.string.roster_state, text, context.getString(R.string.roster_gone)) else null
+        }
+        view.findViewById<ImageView>(R.id.icon).apply {
+            bindImage(this, entry.person.avatar, isRound = true)
+            openPhoto(entry.person)
+        }
+        view.findViewById<View>(R.id.who).openPerson(entry.person)
+
+        val set = listener.rosterState?.roster?.states?.firstOrNull { it.value == entry.state?.let { choice -> state?.get(choice) } }
+        view.findViewById<TextView>(R.id.subtitle).apply {
+            val word = set?.label.orEmpty()
+            text = android.text.SpannableStringBuilder(listOf(entry.detail, word).filter { it.isNotEmpty() }.joinToString(" · ")).apply {
+                if (word.isEmpty()) return@apply
+                setSpan(android.text.style.ForegroundColorSpan(toneColor(set!!.tone, palette.onSurfaceMuted)), length - word.length, length, 0)
+                // What isn't saved yet stands out.
+                if (state?.isChanged(entry.state!!) == true) setSpan(android.text.style.StyleSpan(Typeface.BOLD), length - word.length, length, 0)
+            }
+        }
+
+        val comment = entry.comment?.let { state?.get(it) }.orEmpty().trim()
+        view.findViewById<ImageButton>(R.id.comment).apply {
+            visibility = if (entry.comment != null || entry.note.isNotEmpty()) View.VISIBLE else View.GONE
+            imageTintList = ColorStateList.valueOf(if (comment.isNotEmpty() || entry.note.isNotEmpty()) palette.accentText else palette.onSurfaceMuted)
+            contentDescription = context.getString(if (entry.comment != null) R.string.roster_comment else R.string.roster_note, entry.person.name)
+            setOnClickListener {
+                if (entry.comment != null) return@setOnClickListener listener.onComment(entry)
+                if (!expanded.add(entry)) expanded.remove(entry)
+                view.findViewById<TextView>(R.id.detail).visibility = if (entry in expanded) View.VISIBLE else View.GONE
+            }
+        }
+        view.findViewById<TextView>(R.id.detail).apply {
+            visibility = if (comment.isNotEmpty() || (entry.note.isNotEmpty() && entry in expanded)) View.VISIBLE else View.GONE
+            if (entry.comment != null) text = comment else richText.set(this, entry.note)
+        }
+
+        val states = view.findViewById<LinearLayout>(R.id.states)
+        states.visibility = if (entry.state == null) View.GONE else View.VISIBLE
+        states.removeAllViews()
+        if (entry.state != null && state != null) for (option in state.roster.states) {
+            val isOn = option == set
+            val color = toneColor(option.tone, palette.onSurface)
+            states.addView(ImageButton(context).apply {
+                setImageResource(stateIcon(option.tone))
+                imageTintList = ColorStateList.valueOf(if (isOn) color else palette.onSurfaceMuted)
+                background = RippleDrawable(ColorStateList.valueOf(palette.withAlpha(color, 0.25f)), GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(palette.withAlpha(color, if (isOn) 0.18f else 0f))
+                    setStroke(dp(if (isOn) 2 else 1), if (isOn) color else palette.divider)
+                }, rounded(color, 10f))
+                contentDescription = context.getString(R.string.roster_state, entry.person.name, option.label)
+                isSelected = isOn
+                tooltipText(option.label)
+                setOnClickListener {
+                    if (state[entry.state] == option.value) return@setOnClickListener
+                    state[entry.state] = option.value
+                    // The row and the count above.
+                    showChanges(entry)
+                    listener.onRosterChanged()
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (option != state.roster.states.last()) marginEnd = view.dp(6) })
+        }
+
+        // One grade goes beside the name; the ones of several questions, under it.
+        val end = view.findViewById<FrameLayout>(R.id.end)
+        val grades = view.findViewById<ChipGroup>(R.id.grades)
+        end.removeAllViews()
+        grades.removeAllViews()
+        grades.visibility = if (entry.grades.size > 1 || (entry.grades.isNotEmpty() && entry.total != null)) View.VISIBLE else View.GONE
+        if (grades.visibility == View.VISIBLE) for (field in entry.grades) grades.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(context).apply { text = field.label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(palette.onSurfaceMuted) },
+                LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(gradeInput(context, entry, field), LinearLayout.LayoutParams(dp(56), dp(48)))
+        })
+        else entry.grades.firstOrNull()?.let { end.addView(gradeInput(context, entry, it), FrameLayout.LayoutParams(view.dp(64), view.dp(48))) }
+        if (entry.total != null) end.addView(TextView(context).apply {
+            text = entry.total.text
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(toneColor(entry.total.tone, palette.onSurface))
+            contentDescription = "${entry.total.label} ${entry.total.text}"
+        })
+    }
+
+    private fun stateIcon(tone: Tone) = when (tone) {
+        Tone.NONE -> R.drawable.ic_remove
+        Tone.OK -> R.drawable.ic_check
+        Tone.WARN -> R.drawable.ic_schedule
+        Tone.WRONG -> R.drawable.ic_close
+        Tone.INFO -> R.drawable.ic_description
+    }
+
+    private fun View.tooltipText(text: String) = androidx.appcompat.widget.TooltipCompat.setTooltipText(this, text)
+
+    private fun gradeInput(context: Context, entry: Block.Entry, field: SiteForm.Text) = EditText(context).apply {
+        val state = listener.rosterState ?: return@apply
+        val scale = state.roster.scale ?: return@apply
+        fun paint() {
+            val isWrong = state.isChanged(field) && !hasFocus() && scale.normalize(state[field]) == null
+            val color = if (isWrong) palette.wrong else if (state.isChanged(field)) palette.accentText else palette.onSurface
+            setTextColor(color)
+            typeface = if (state.isChanged(field)) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(palette.withAlpha(palette.onSurface, 0.05f))
+                setStroke(dp(if (hasFocus() || isWrong) 2 else 1), if (hasFocus()) palette.accentText else if (isWrong) palette.wrong else palette.divider)
+            }
+        }
+        id = View.generateViewId()
+        setText(state[field])
+        isSingleLine = true
+        gravity = Gravity.CENTER
+        textSize = 18f
+        setPadding(0, 0, 0, 0)
+        setSelectAllOnFocus(true)
+        isSaveEnabled = false
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.,")
+        filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        contentDescription = listOf(entry.person.name, field.label).filter { it.isNotEmpty() }.joinToString(", ")
+        paint()
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable) {
+                if (state[field] == s.toString()) return
+                state[field] = s.toString()
+                paint()
+                listener.onRosterChanged()
+            }
+        })
+        setOnFocusChangeListener { _, hasFocus ->
+            // As the site would write it: "55" is 5.5.
+            if (!hasFocus) scale.normalize(state[field])?.let { if (it != text.toString()) setText(it) }
+            paint()
+        }
     }
 
     /** The pills above say what each part is. */
@@ -558,9 +739,9 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         }
     }
 
-    private fun bindLinks(group: ChipGroup, links: List<Link>, onReply: (() -> Unit)? = null, fold: Pair<String, () -> Unit>? = null) {
+    private fun bindLinks(group: ChipGroup, links: List<Link>, onReply: (() -> Unit)? = null, fold: Pair<String, () -> Unit>? = null, extra: Pair<String, () -> Unit>? = null) {
         group.removeAllViews()
-        group.visibility = if (links.isEmpty() && onReply == null && fold == null) View.GONE else View.VISIBLE
+        group.visibility = if (links.isEmpty() && onReply == null && fold == null && extra == null) View.GONE else View.VISIBLE
         fun add(label: String, action: () -> Unit) = group.addView(Chip(group.context).apply {
             text = label
             // Not textSize: the chip would still be as wide as its usual, larger text.
@@ -573,6 +754,7 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         })
         if (onReply != null) add(group.context.getString(R.string.page_reply), onReply)
         fold?.let { (label, action) -> add(label, action) }
+        extra?.let { (label, action) -> add(label, action) }
         links.forEach { link -> add(link.label) { listener.onLink(link) } }
     }
 
@@ -629,7 +811,7 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
 
     private fun bindField(view: LinearLayout, block: Block.Field) {
         view.removeAllViews()
-        view.addView(TextView(view.context).apply {
+        if (block.label.isNotEmpty()) view.addView(TextView(view.context).apply {
             text = block.label
             textSize = 13f
             setTextColor(palette.onSurfaceMuted)
@@ -941,6 +1123,8 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
 
     private companion object {
         const val PREVIEW_LINES = 6
+        // Redraws a row in place, without fading it out and in.
+        val ROSTER = Any()
         const val TYPE_LOADING = 0
         const val TYPE_ITEM = 1
         const val TYPE_POST = 2
@@ -961,6 +1145,8 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         const val TYPE_CHARTS = 16
         const val TYPE_QUESTION = 17
         const val TYPE_GRADE = 18
+        const val TYPE_ENTRY = 20
+        const val TYPE_TALLY = 21
         const val PHOTO_PX = 600
         const val DOT_DP = 8
     }

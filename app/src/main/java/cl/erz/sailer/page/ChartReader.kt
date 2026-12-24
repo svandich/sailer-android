@@ -8,6 +8,9 @@ import org.jsoup.nodes.Element
 internal object ChartReader {
 
     private const val CLASS = "sailer-viz"
+    private const val COUNTS = "sailer-counts"
+    // The section that tells what a class is like.
+    private const val MEMBERS = "integrantes"
 
     /**
      * Leaves in place of each chart in [body] an element for [isChart]; the
@@ -35,10 +38,37 @@ internal object ChartReader {
         for (e in body.select(".viz")) {
             // PageParser reads these from the table around them.
             if (e.closest("td[rowspan]") != null) continue
+            if (body.hasClass(MEMBERS)) {
+                counts(e, scriptOf(e.id()))
+                continue
+            }
             scriptOf(e.id())?.let { pie(it) ?: histogram(it) }?.let { put(it, e) }
         }
         for (e in body.select(".chart:has(> canvas)")) scriptOf(e.selectFirst("canvas")!!.id())?.let(::radar)?.let { put(it, e) }
         return found
+    }
+
+    /** What a class is like, whichever way it's drawn: how many people there are of each kind, for [bars]. */
+    private fun counts(e: Element, script: String?) {
+        val counts = if (e.hasClass("viz-dots")) {
+            // A little person for each student.
+            e.select(".viz-dots-element[title]").groupingBy { it.attr("title") }.eachCount().map { it.key to it.value.toFloat() }
+        } else {
+            val table = script?.let(::table) ?: return
+            table.rows.mapIndexed { i, row -> row.getString(0).trim() to table.number(i, 1) }
+        }
+        val list = Element("div").addClass(COUNTS)
+        for ((name, count) in counts) list.appendElement("i").attr("title", name).attr("data-count", count.toString())
+        e.replaceWith(list)
+    }
+
+    fun isCounts(e: Element) = e.hasClass(COUNTS)
+
+    /** The bars [counts] left in [e]; the longest is the most common. */
+    fun bars(e: Element): List<Block.Bar> {
+        val counts = e.children().map { it.attr("title") to (it.attr("data-count").toFloatOrNull() ?: 0f) }
+        val max = counts.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: return emptyList()
+        return counts.map { (name, count) -> Block.Bar(name, plain(count), count / max * 100, Tone.NONE) }
     }
 
     fun isChart(e: Element) = e.hasClass(CLASS)

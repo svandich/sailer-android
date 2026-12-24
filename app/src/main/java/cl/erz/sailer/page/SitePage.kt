@@ -21,6 +21,8 @@ data class SitePage(
     val replyForm: SiteForm?,
     /** Where the list of what's inside a compressed file is (see [Archive]). */
     val contents: String? = null,
+    /** What the page's [Block.Entry]s fill in. */
+    val roster: Roster? = null,
 )
 
 data class Tab(val label: String, val url: String, val isSelected: Boolean)
@@ -32,6 +34,8 @@ data class Link(
     val post: List<Pair<String, String>>? = null,
     /** Changes or deletes something: ask first. */
     val needsConfirmation: Boolean = false,
+    /** Answers with a file, not a page. */
+    val isDownload: Boolean = false,
 )
 
 data class Person(val name: String, val avatar: String?, val url: String?, val role: Role? = null) {
@@ -101,6 +105,28 @@ sealed interface Block {
         /** Inside a [Fold]: smaller and indented. */
         val isNested: Boolean = false,
     ) : Block
+
+    /** Someone in a [Roster]: how they did, to be changed here. */
+    data class Entry(
+        val id: String,
+        val person: Person,
+        val detail: String,
+        val state: SiteForm.Choice?,
+        val comment: SiteForm.Text?,
+        val isCommentVisible: SiteForm.Check?,
+        val grades: List<SiteForm.Text>,
+        val total: Cell?,
+        /** What the student was told about the grade. */
+        val note: String,
+        val date: String,
+        /** No longer in the course. */
+        val isGone: Boolean,
+    ) : Block {
+        val fields: List<SiteForm.Field> get() = listOfNotNull(state, comment, isCommentVisible) + grades
+    }
+
+    /** How many are in each state of the page's [Roster], as it changes. */
+    data object Tally : Block
 
     /** The top of a grade's page; [cells] are its questions. */
     data class Grade(

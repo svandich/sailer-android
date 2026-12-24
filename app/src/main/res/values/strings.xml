@@ -178,6 +178,24 @@
     <string name="page_search">Buscar</string>
     <string name="page_confirm">¿%1$s?</string>
 
+    <string name="roster_save">Guardar (%1$d)</string>
+    <string name="roster_saving">Guardando…</string>
+    <string name="roster_mark_all">Marcar a todos</string>
+    <string name="roster_marked">Todos: %1$s</string>
+    <string name="roster_undo">Deshacer</string>
+    <string name="roster_comment">Comentario para %1$s</string>
+    <string name="roster_note">Observaciones de %1$s</string>
+    <string name="roster_comment_done">Listo</string>
+    <string name="roster_invalid">La nota de %1$s debe estar entre %2$s y %3$s</string>
+    <string name="roster_gone">Ya no está en el curso</string>
+    <string name="roster_changed_there">La lista cambió en el sitio y falta alguien a quien le hiciste cambios. No se guardó nada.</string>
+    <string name="roster_not_saved">El sitio no guardó los cambios de: %1$s. Siguen aquí, sin guardar.</string>
+    <string name="roster_discard">¿Descartar los cambios sin guardar?</string>
+    <string name="roster_confirm">¿Guardar estos cambios?</string>
+    <string name="roster_confirm_yes">Guardar</string>
+    <string name="roster_comment_changed">comentario</string>
+    <string name="roster_state">%1$s, %2$s</string>
+
     <string name="form_required">Completa este campo</string>
     <string name="form_none">Sin especificar</string>
     <string name="form_other">Escribe otro</string>

@@ -3,12 +3,14 @@ package cl.erz.sailer.ui.page
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -18,6 +20,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
 import androidx.core.text.HtmlCompat
 import androidx.core.view.MenuProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -33,6 +38,7 @@ import cl.erz.sailer.page.FormState
 import cl.erz.sailer.page.Grades
 import cl.erz.sailer.page.Link
 import cl.erz.sailer.page.PageParser
+import cl.erz.sailer.page.RosterState
 import cl.erz.sailer.page.SiteChanges
 import cl.erz.sailer.page.SiteClient
 import cl.erz.sailer.page.SiteForm
@@ -44,12 +50,15 @@ import cl.erz.sailer.page.News
 import cl.erz.sailer.page.Person
 import cl.erz.sailer.page.Tone
 import cl.erz.sailer.site.GroupRoles
+import cl.erz.sailer.ui.AttendanceScannerActivity
 import cl.erz.sailer.ui.CalendarActivity
 import cl.erz.sailer.ui.theme.Palette
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.elevation.ElevationOverlayProvider
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,11 +109,16 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
     private var peopleJob: Job? = null
     private var filter = ""
     private var formView: FormView? = null
+    override var rosterState: RosterState? = null
+        private set
+    // The scanner changes the attendance on its own: what's here would be old by the time it closes.
+    private var isScanning = false
+    private val hasChanges get() = formView?.isChanged == true || rosterState?.isChanged == true
     private var changesSeen = SiteChanges.count
 
     private fun askToDiscard(onDiscard: () -> Unit) {
         MaterialAlertDialogBuilder(requireContext())
-            .setMessage(R.string.form_discard)
+            .setMessage(if (rosterState != null) R.string.roster_discard else R.string.form_discard)
             .setPositiveButton(R.string.form_discard_yes) { _, _ -> onDiscard() }
             .setNegativeButton(R.string.form_keep, null)
             .setOnDismissListener { page?.let(::showTabs) } // Back to the tab still on screen.
@@ -124,7 +138,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
                 isEnabled = false
                 requireActivity().onBackPressedDispatcher.onBackPressed()
             }
-            if (formView?.isChanged == true) askToDiscard(::leave) else leave()
+            if (hasChanges) askToDiscard(::leave) else leave()
         }
     }
 
@@ -147,6 +161,14 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
                 if (dy > 0) binding.action.shrink() else if (dy < 0) binding.action.extend()
             }
         })
+        // With the keyboard open the button would jump to where a grade was about to be tapped.
+        binding.root.viewTreeObserver.addOnGlobalLayoutListener {
+            val isTyping = isTyping()
+            if (isTyping != wasTyping) {
+                wasTyping = isTyping
+                page?.let(::showAction)
+            }
+        }
         binding.swipe.setColorSchemeColors(palette.accentText)
         binding.swipe.setProgressBackgroundColorSchemeColor(palette.surface)
         binding.swipe.setOnRefreshListener { reload() }
@@ -168,7 +190,8 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
         super.onResume()
         if (binding != null) adapter.showOpenings()
         // Something was saved in a screen opened from this one.
-        if (changesSeen != SiteChanges.count && formView == null && page != null && !isHidden) reload()
+        if ((changesSeen != SiteChanges.count || isScanning) && formView == null && rosterState?.isChanged != true && page != null && !isHidden) reload()
+        isScanning = false
         changesSeen = SiteChanges.count
     }
 
@@ -179,9 +202,10 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
 
     /** Shows [url]; [post] is for pages the site only opens with a form's data. */
     fun load(url: String, post: List<Pair<String, String>>? = null) {
-        if (binding != null && formView?.isChanged == true) {
+        if (binding != null && hasChanges) {
             return askToDiscard {
                 formView = null
+                rosterState = null
                 load(url, post)
             }
         }
@@ -312,6 +336,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
         posterPage = 0
         adapter.forgetChanges()
         formView = null
+        rosterState = page.roster?.let(::RosterState)
         // Cards, not rows.
         binding.list.removeItemDecoration(divider)
         binding.list.removeItemDecoration(threadLines)
@@ -325,24 +350,49 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
         if (!keepPosition) {
             // A link to one message of a conversation starts there.
             val target = OPEN_MESSAGE.find(page.url)?.groupValues?.get(1)
-            val at = blocks.indexOfFirst { it is Block.Post && it.id == target }
+            // And one to someone's attendance, at their row.
+            val row = url?.substringAfter('#', "").orEmpty()
+            val at = blocks.indexOfFirst { (it is Block.Post && it.id == target) || (it is Block.Entry && it.id == row) }
             (binding.list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(at.coerceAtLeast(0), 0)
         }
 
         showTabs(page)
 
-        val main = page.actions.firstOrNull { !it.needsConfirmation }
-        binding.action.visibility = if (main == null || hasForm) View.GONE else View.VISIBLE
-        if (main != null) {
-            binding.action.text = main.label
-            binding.action.setIconResource(if (SiteRoutes.isDownload(main.url)) R.drawable.ic_download else if (SiteRoutes.isSite(main.url)) R.drawable.ic_add else R.drawable.ic_chevron_right)
-            binding.action.extend()
-            binding.action.setOnClickListener { onLink(main) }
-        }
+        showAction(page)
         host.onPageShown(page)
         GroupRoles.learn(requireContext(), page)
         requireActivity().invalidateOptionsMenu()
         markRead(page)
+    }
+
+    private var wasTyping = false
+
+    private fun isTyping() = rosterState != null && binding?.root?.let(ViewCompat::getRootWindowInsets)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+
+    /** The button over the list: what the page is for or, once something is changed in it, saving that. */
+    private fun showAction(page: SitePage) {
+        val binding = binding ?: return
+        if (isTyping()) {
+            binding.action.visibility = View.GONE
+            return
+        }
+        val roster = rosterState?.takeIf { it.isChanged }
+        if (roster != null) {
+            binding.action.visibility = View.VISIBLE
+            binding.action.text = getString(R.string.roster_save, roster.count(page.blocks.filterIsInstance<Block.Entry>()))
+            binding.action.setIconResource(R.drawable.ic_check)
+            binding.action.extend()
+            binding.action.setOnClickListener { saveRoster(roster) }
+            return
+        }
+        val main = page.actions.firstOrNull { !it.needsConfirmation }
+        binding.action.visibility = if (main == null || page.blocks.any { it is Block.Form }) View.GONE else View.VISIBLE
+        if (main != null) {
+            binding.action.text = main.label
+            binding.action.setIconResource(if (main.isDownload || SiteRoutes.isDownload(main.url)) R.drawable.ic_download else if (SiteRoutes.isSite(main.url)) R.drawable.ic_add else R.drawable.ic_chevron_right)
+            binding.action.extend()
+            binding.action.setOnClickListener { onLink(main) }
+        }
     }
 
     private fun showTabs(page: SitePage) {
@@ -419,6 +469,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
     private fun key(block: Block): String? = when (block) {
         is Block.Item -> block.url ?: block.title
         is Block.Post -> block.url ?: block.id
+        is Block.Entry -> block.id
         is Block.Fold -> block.url
         else -> null
     }
@@ -522,6 +573,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
                 is Block.Item -> listOf(block.title, block.subtitle, block.person?.name, block.date) + block.pills.map { it.text } + block.cells.map { it.text }
                 is Block.Post -> listOf(block.title, block.person?.name, block.html)
                 is Block.Switches -> listOf(block.label)
+                is Block.Entry -> listOf(block.person.name, block.detail)
                 is Block.Field -> listOf(block.label, block.html) + block.people.map { it.name }
                 else -> continue
             }
@@ -540,6 +592,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
 
     override fun onUrl(url: String) = SiteNavigator.open(activity, url)
     override fun onLink(link: Link) {
+        if (AttendanceScannerActivity.isScannerUrl(link.url)) isScanning = true
         if (!link.needsConfirmation || !SiteRoutes.isSite(link.url)) return SiteNavigator.open(activity, link)
         MaterialAlertDialogBuilder(requireContext())
             .setMessage(getString(R.string.page_confirm, link.label))
@@ -635,6 +688,146 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
             } finally {
                 view.setSending(false)
                 binding?.swipe?.isRefreshing = false
+            }
+        }
+    }
+
+    // --- Attendance and grades ---
+
+    override fun onRosterChanged() {
+        val roster = rosterState ?: return
+        leaveForm.isEnabled = roster.isChanged
+        // Pulling down would lose what was changed.
+        binding?.swipe?.isEnabled = !roster.isChanged
+        page?.let(::showAction)
+    }
+
+    override fun onMarkAll() {
+        val roster = rosterState ?: return
+        val states = roster.roster.states
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.roster_mark_all)
+            .setItems(states.map { it.label }.toTypedArray()) { _, which ->
+                val fields = page?.blocks.orEmpty().mapNotNull { (it as? Block.Entry)?.takeUnless { entry -> entry.isGone }?.state }
+                val before = fields.map { it to roster[it] }
+                fun changed() {
+                    adapter.showChanges()
+                    onRosterChanged()
+                }
+                fields.forEach { roster[it] = states[which].value }
+                changed()
+                val content = binding?.content ?: return@setItems
+                Snackbar.make(content, getString(R.string.roster_marked, states[which].label), Snackbar.LENGTH_LONG)
+                    .setAction(R.string.roster_undo) {
+                        if (rosterState !== roster) return@setAction
+                        before.forEach { (field, value) -> roster[field] = value }
+                        changed()
+                    }
+                    .show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    override fun onComment(entry: Block.Entry) {
+        val roster = rosterState ?: return
+        val field = entry.comment ?: return
+        val gutter = (24 * resources.displayMetrics.density).toInt()
+        val text = EditText(requireContext()).apply {
+            setText(roster[field])
+            hint = field.hint
+            minLines = 2
+            maxLines = 8
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSelection(length())
+        }
+        val isVisible = entry.isCommentVisible?.let { check ->
+            MaterialCheckBox(requireContext()).apply {
+                this.text = check.label
+                isChecked = roster[check].isNotEmpty()
+            }
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.roster_comment, entry.person.name))
+            .setView(LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(gutter, gutter / 3, gutter, 0)
+                addView(text)
+                isVisible?.let(::addView)
+            })
+            .setPositiveButton(R.string.roster_comment_done) { _, _ ->
+                if (rosterState !== roster) return@setPositiveButton
+                roster[field] = text.text.toString().trim().ifEmpty { "" }
+                if (isVisible != null) roster[entry.isCommentVisible] = if (isVisible.isChecked) entry.isCommentVisible.value else ""
+                adapter.showChanges(entry)
+                onRosterChanged()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * Sends the changes over the roster as it is on the site by now, so that
+     * what someone else saved meanwhile isn't undone, and checks they stayed.
+     */
+    private fun saveRoster(roster: RosterState) {
+        val shown = page ?: return
+        // Writes the grade being typed as the site does.
+        activity.currentFocus?.let { focused ->
+            WindowCompat.getInsetsController(activity.window, focused).hide(WindowInsetsCompat.Type.ime())
+            focused.clearFocus()
+        }
+        val entries = shown.blocks.filterIsInstance<Block.Entry>()
+        fun names(fields: List<SiteForm.Field>) = entries.filter { entry -> entry.fields.any { it in fields } }.map { it.person.name }
+        fun say(message: String) {
+            MaterialAlertDialogBuilder(requireContext()).setMessage(message).setPositiveButton(android.R.string.ok, null).show()
+        }
+        if (!roster.isChanged) return onRosterChanged()
+        val invalid = roster.invalid()
+        val scale = roster.roster.scale
+        if (invalid.isNotEmpty() && scale != null) {
+            val name = names(invalid).first()
+            (binding?.list?.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(adapter.blocks.indexOfFirst { it is Block.Entry && it.person.name == name }.coerceAtLeast(0), 0)
+            return say(getString(R.string.roster_invalid, name, scale.min.toString(), scale.max.toString()))
+        }
+        // It's other people's grades: what's about to change is said first.
+        val changes = entries.filter { entry -> entry.fields.any(roster::isChanged) }.joinToString("\n") { entry ->
+            entry.person.name + ": " + entry.fields.filter(roster::isChanged).map { field ->
+                val label = if (field is SiteForm.Text && entry.grades.size > 1) field.label + " " else ""
+                roster.change(field)?.let { (before, now) -> "$label$before → $now" } ?: getString(R.string.roster_comment_changed)
+            }.distinct().joinToString(", ")
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.roster_confirm)
+            .setMessage(changes)
+            .setPositiveButton(R.string.roster_confirm_yes) { _, _ -> if (rosterState === roster) send(shown, roster, ::names, ::say) }
+            .setNegativeButton(R.string.form_keep, null)
+            .show()
+    }
+
+    private fun send(shown: SitePage, roster: RosterState, names: (List<SiteForm.Field>) -> List<String>, say: (String) -> Unit) {
+        val progress = MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.roster_saving).setCancelable(false).show()
+        viewLifecycleOwner.lifecycleScope.launch {
+            suspend fun read(url: String) = client.page(url).let { withContext(Dispatchers.Default) { PageParser.parse(it.html, it.url) } }
+            try {
+                val merged = read(shown.url).roster?.let(roster::onto) ?: return@launch say(getString(R.string.roster_changed_there))
+                client.page(merged.roster.form.action, merged.encode(), merged.roster.form.isMultipart)
+                SiteChanges.saved()
+                changesSeen = SiteChanges.count
+                val saved = read(shown.url)
+                val missing = saved.roster?.let(roster::missingIn) ?: roster.changed
+                if (missing.isNotEmpty()) return@launch say(getString(R.string.roster_not_saved, names(missing).joinToString("; ")))
+                val spot = spot()
+                leaveForm.isEnabled = false
+                show(saved, keepPosition = true)
+                spot?.let(::goTo)
+                Toast.makeText(requireContext(), R.string.form_saved, Toast.LENGTH_SHORT).show()
+            } catch (e: PageParser.LoggedOutException) {
+                say(getString(R.string.page_error_session))
+            } catch (e: IOException) {
+                say(getString(if (e is SiteClient.NotLoggedInException) R.string.page_error_session else R.string.form_network))
+            } finally {
+                progress.dismiss()
             }
         }
     }
@@ -738,7 +931,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
     override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
         val page = page ?: return
         if (isHidden) return
-        if (page.blocks.count { it is Block.Item || it is Block.Switches || it is Block.Fold } >= MIN_ROWS_TO_FILTER) {
+        if (page.blocks.count { it is Block.Item || it is Block.Switches || it is Block.Fold || it is Block.Entry } >= MIN_ROWS_TO_FILTER) {
             val item = menu.add(Menu.NONE, MENU_FILTER, 0, R.string.page_filter).setIcon(R.drawable.ic_search)
             item.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
             item.actionView = SearchView(activity.supportActionBar?.themedContext ?: requireContext()).apply {

@@ -29,7 +29,7 @@ the session of its `WebView`; whatever has no native version opens in that
 
 1. `page/SiteRoutes.kt` decides by URL whether a page is native, a download,
    or left to the WebView (answering surveys and tests, joining a community,
-   tagging photos, taking attendance).
+   tagging photos, taking attendance, grouping or importing a course).
 2. `page/SiteClient.kt` fetches it with the WebView's cookies.
 3. `page/PageParser.kt` turns the HTML into a `SitePage`: a list of `Block`s
    (rows, posts, fields, bars, photos, forms...). It goes by the site's shared
@@ -45,6 +45,19 @@ sent, and `ui/page/FormView` draws them. Dates are sent as the epoch seconds of
 midnight in Chile. A form with an input that isn't understood, or a rich text
 with formatting the app would lose, opens in the WebView instead. So does any
 form in a test or a coevaluación: there is only one chance to answer them.
+
+Rosters: the attendance to a class and the grades of an evaluation are a form
+with a row per person. `Roster.kt` reads them (`RosterReader`), holds the
+changes (`RosterState`) and writes grades by the site's own rule (`GradeScale`,
+read from the page's script; another rule, or an input it doesn't know, leaves
+the page to the WebView). Saving lists the changes to confirm them, reads the
+page again, applies only those over it, sends what the site's page would, and
+reads it once more to check they stayed. The final grades (acta) are only shown:
+if there are any left to send, that's done on the site.
+
+**Try these pages with `./gradlew assembleDebug -PreadOnly`.** That build's native
+pages can't send anything but downloads; the WebView still can. Without it, one
+stray tap changes a real student's grade.
 
 On/off switches are only native in Mis Canales. Elsewhere they publish or hide
 things for everyone, so they're left to the site.

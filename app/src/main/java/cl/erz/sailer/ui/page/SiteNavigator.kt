@@ -23,7 +23,8 @@ object SiteNavigator {
 
     fun open(activity: AppCompatActivity, link: Link) {
         val go = {
-            if (link.post != null) activity.startActivity(PageActivity.intent(activity, link.url, link.post)) else open(activity, link.url)
+            if (link.isDownload) download(activity, link.url, link.post)
+            else if (link.post != null) activity.startActivity(PageActivity.intent(activity, link.url, link.post)) else open(activity, link.url)
         }
         if (!link.needsConfirmation) return go()
         AlertDialog.Builder(activity)
@@ -64,12 +65,12 @@ object SiteNavigator {
         }
     }
 
-    fun download(activity: AppCompatActivity, url: String) {
+    fun download(activity: AppCompatActivity, url: String, post: List<Pair<String, String>>? = null) {
         val progress = Snackbar.make(activity.findViewById(android.R.id.content), R.string.page_downloading, Snackbar.LENGTH_INDEFINITE)
         progress.show()
         activity.lifecycleScope.launch {
             try {
-                val saved = Downloader(activity).download(url)
+                val saved = Downloader(activity).download(url, post)
                 progress.dismiss()
                 fun view() = try {
                     activity.startActivity(saved.viewIntent())

@@ -31,6 +31,10 @@ object PageParser {
         // Who has read a mail: the address is in a script, to be ended with the message's id.
         private val readers = doc.select("script").firstNotNullOfOrNull { READERS.find(it.data())?.groupValues?.get(1) }
 
+        // How grades are written is in a script too.
+        private val scale = doc.select("script").firstNotNullOfOrNull { GradeScale.of(it.data()) }
+        private var roster: Roster? = null
+
         private val tabs = mutableListOf<Tab>()
         private val actions = mutableListOf<Link>()
         private val blocks = mutableListOf<Block>()
@@ -52,7 +56,7 @@ object PageParser {
             walk(body)
             // An open conversation comes inside its forum's list: only it is shown, not what goes around it.
             conversation?.let { return SitePage(url, module, place, emptyList(), emptyList(), it, null, replyForm) }
-            return SitePage(url, module, place, tabs, actions, preview(profile(tidy(blocks)), pdf), next, replyForm, contents)
+            return SitePage(url, module, place, tabs, actions, preview(profile(tidy(blocks)), pdf), next, replyForm, contents, roster)
         }
 
         fun people(): List<Person> = body.select("li").mapNotNull(::person)
@@ -167,6 +171,10 @@ object PageParser {
                     continue
                 }
                 val e = node as? Element ?: continue
+                if (e.hasClass("papelera")) {
+                    actions += Link(text(e), e.absUrl("href"))
+                    continue
+                }
                 if (e.tagName() in INLINE && !e.hasClass("boton") && e.selectFirst(".boton, form, table, ul") == null) {
                     if (e.tagName() != "a" || !isScript(e)) inline.append(richHtml(e, outer = true))
                     continue
@@ -181,8 +189,16 @@ object PageParser {
             val style = e.attr("style").replace(" ", "")
             when {
                 e.id() == "formulario" && e.selectFirst("#id_mensaje") != null -> replyForm = e.selectFirst("form")?.let(::form)
+                ChartReader.isCounts(e) -> blocks += ChartReader.bars(e)
                 ChartReader.isChart(e) -> charts[e.id()]?.let { blocks += it }
                 "display:none" in style && e.selectFirst("form") == null -> return
+                // Loading grades from a file: hidden until asked for, and only there.
+                module == GRADES && e.`is`(".importar.toggleable, ul.upload") -> return
+                module == ACTS && e.`is`("form.filtros") -> return
+                module == ACTS && e.`is`("div.caja") -> instructions(e)
+                module == ATTENDANCE && e.`is`("div.objetoflex") -> student(e)
+                e.`is`(".stats-flex") -> e.children().forEach { blocks += Block.Field(text(it.selectFirst("p")), escape(text(it.selectFirst("strong")))) }
+                e.`is`("dl.iconos") -> icons(e)
                 e.hasClass("mascota") -> blocks += Block.Empty(text(e))
                 e.`is`("ul.modulo, ul.submodulo") -> e.select("> li > a[href]").filterNot(::isScript).also {
                     // An item's own tabs ("Detalle", "Editar") matter more than its section's.
@@ -209,6 +225,34 @@ object PageParser {
                 HEADINGS.matches(e.tagName()) || e.`is`("p.resultado") -> blocks += Block.Heading(heading(e))
                 e.`is`("p, .info, .warn, .wrong, .ok, .box, pre, blockquote") -> notice(e)
                 else -> walk(e)
+            }
+        }
+
+        /** The rules of the grades' certificate, folded: they're longer than the list below. */
+        private fun instructions(e: Element) {
+            for (title in e.select("> h2")) {
+                val rules = title.nextElementSibling()?.select("> li").orEmpty().map { Block.Text("• " + richHtml(it)) }
+                blocks += Block.Fold(text(title), url.substringBefore('#') + "#" + text(title), rules, isOpen = false)
+            }
+        }
+
+        /** Whose attendance the page is about. */
+        private fun student(e: Element) {
+            val name = text(e.selectFirst("h2")).ifEmpty { text(e.selectFirst("h1")) }
+            blocks += Block.Post(id = HEADER_ID, title = "", url = null, date = "", html = "", person = Person(name, e.selectFirst("img.foto, img.avatar")?.absUrl("src"), null))
+        }
+
+        /** What can be set up in a course: an icon, a link and what it's for. */
+        private fun icons(e: Element) {
+            for (dt in e.select("dt")) {
+                val a = dt.selectFirst("a[href]") ?: continue
+                val about = dt.nextElementSibling()?.takeIf { it.tagName() == "dd" }
+                val state = text(about?.selectFirst(".box"))
+                about?.select(".box")?.remove()
+                blocks += Block.Item(
+                    title = text(a), url = a.absUrl("href"), icon = dt.selectFirst("img")?.absUrl("src"),
+                    subtitle = listOf(text(about), state).filter { it.isNotEmpty() }.joinToString("\n"),
+                )
             }
         }
 
@@ -251,7 +295,7 @@ object PageParser {
 
         private fun table(table: Element) {
             val isDetails = table.hasClass("detalle") || table.hasClass("form") || table.selectFirst("> tbody > tr > th") != null
-            shares(table)?.let { blocks += it } ?: if (isDetails) details(table) else rows(table)
+            shares(table)?.let { blocks += it } ?: if (table.id() == SUBMISSIONS) submissions(table) else if (isDetails) details(table) else rows(table)
         }
 
         /** A table with a pie chart of its first rows, in a cell as tall as all of them. */
@@ -348,8 +392,17 @@ object PageParser {
                     isSkipped = th.hasClass("no-movil") || th.hasClass("nodownload") || th.hasClass("opciones") || NUMBER_COLUMN.matches(label),
                 )
             }.orEmpty()
+            // Whoever makes the evaluations has their category in a column.
+            val group = table.select("> thead > tr > th").indexOfFirst { it.hasClass("group") }
+                .takeIf { module == GRADES && table.selectFirst("a.status_on, a.status_off") != null } ?: -1
+            var category = ""
             for (row in table.select("> tbody > tr")) {
                 val cells = row.select("> td")
+                if (group >= 0 && text(cells.getOrNull(group)) != category) {
+                    category = text(cells.getOrNull(group))
+                    blocks += Block.Heading(category)
+                }
+                if (group >= 0) cells.getOrNull(group)?.empty()
                 if (row.hasClass("separador")) {
                     // How many rows follow: visible already.
                     row.select("em").filter { text(it).all(Char::isDigit) }.forEach { it.remove() }
@@ -408,7 +461,10 @@ object PageParser {
                 }
                 pills += pills(cell)
                 cell.select(".pill, form, .tooltip").remove()
-                if (cell.selectFirst("a.status_on, a.status_off") != null) continue
+                if (cell.selectFirst("a.status_on, a.status_off") != null) {
+                    if (module == GRADES && cell.selectFirst("a.status_off") != null) pills += Pill("No $label".lowercase().replaceFirstChar(Char::uppercase), Tone.WARN)
+                    continue
+                }
                 if (module in STATED && cell.selectFirst("h2") != null) {
                     val notes = cell.select("h1 em").map(::text)
                     cell.select("h1 em").remove()
@@ -455,6 +511,27 @@ object PageParser {
             )
         }
 
+        /** What the students handed in, to whoever reviews it. */
+        private fun submissions(table: Element) {
+            val columns = table.select("> thead > tr > th").map { text(it.clone().apply { select(".opciones").remove() }) }
+            for (row in table.select("> tbody > tr")) {
+                val cells = row.select("> td")
+                val who = cells.firstOrNull { it.selectFirst("h1") != null } ?: continue
+                val file = row.selectFirst("a.file[href]")
+                val times = cells.indices.filter { cells[it] !== who && cells[it].selectFirst("h1") != null && file !in cells[it].allElements }
+                blocks += Block.Item(
+                    title = text(who.selectFirst("h1")),
+                    url = who.selectFirst("h1 a[href]")?.absUrl("href"),
+                    subtitle = text(who.selectFirst("h2")),
+                    person = person(who)?.copy(name = text(who.selectFirst("h1"))),
+                    date = text(file),
+                    pills = pills(row),
+                    cells = times.map { Cell(columns.getOrNull(it).orEmpty(), text(cells[it].selectFirst("h1")), tone(cells[it])) },
+                    download = file?.absUrl("href"),
+                )
+            }
+        }
+
         // --- Rows ---
 
         /** The item in [e]: its first `h1` is the title, `h2`s say more about it. */
@@ -474,7 +551,8 @@ object PageParser {
             val image = e.selectFirst((if (module == STATISTICS) "img.icono, " else "") + "h1 img.icono, .cargo > img.icono, h1 img.preview")?.absUrl("src")
                 // A course under its faculty's logo, the same in all of them: what the person is in it says more.
                 ?.let { logo -> if ("/instituciones/" in logo) role(e)?.icon ?: logo else logo }
-            val person = writer ?: person(e)
+            // A list of the course's people has short names in their photos: it's the same person.
+            val person = writer ?: person(e)?.let { if (it.url == null && heading != null) it.copy(name = text(heading)) else it }
             val views = text(e.selectFirst(".lecturas"))
             val copy = e.clone()
             copy.select(".pill, .star, a.opcion, .opcion, .download, .tooltip, .lecturas, p.detalle, dl.detalle, form, .hover, .reportar").remove()
@@ -723,6 +801,15 @@ object PageParser {
             val radios = e.select("input[type=radio][onclick*=submit]")
             when {
                 isPost && e.id().startsWith("correo_") -> return
+                isPost && roster(e) -> return
+                isPost && e.selectFirst("table#$SUBMISSIONS") != null -> {
+                    val files = e.select("input[type=checkbox][name=seleccion[]]")
+                    if (files.isNotEmpty()) actions += Link(
+                        "Descargar (${files.size})", e.absUrl("action").ifEmpty { url },
+                        (e.select("input[type=hidden][name]") + files).map { it.attr("name") to it.attr("value") }, isDownload = true,
+                    )
+                    submissions(e.selectFirst("table#$SUBMISSIONS")!!)
+                }
                 isPost -> {
                     blocks += Block.Form(form(e))
                     e.select("a.boton.borrar[href]").forEach(::button)
@@ -731,6 +818,41 @@ object PageParser {
                 radios.isNotEmpty() -> filter(e, radios.first()!!.attr("name"), radios.map { Triple(it.attr("value"), text(it.parent()), it.hasAttr("checked")) }, "")
                 search != null -> blocks += Block.Search(search.attr("placeholder"), search.attr("value"), formUrl(e, search.attr("name"), null), search.attr("name"))
                 else -> walk(e)
+            }
+        }
+
+        /** The attendance to a class, the grades of an evaluation or of the course: a row per person. */
+        private fun roster(e: Element): Boolean {
+            // Whoever can still send some of the final grades does it on the site: it asks who they are, and there's no going back.
+            val act = e.selectFirst("table#acta")?.takeIf { it.selectFirst("input[name]") == null }
+            if (act != null) {
+                act.select(".formula.dialog").remove()
+                act.select("a.usuario").unwrap()
+                rows(act)
+                totals(act)
+                return true
+            }
+            val table = e.selectFirst("table#asistencia, table#notas") ?: return false
+            table.select(".noprint + .only-print").remove()
+            val result = RosterReader(e, url, scale).read(table)
+            if (!result.isComplete || result.entries.isEmpty()) return false
+            roster = result.roster
+            if (result.roster?.states?.isNotEmpty() == true) blocks += Block.Tally
+            blocks += result.entries
+            totals(table)
+            return true
+        }
+
+        /** The average, the median... under each column. */
+        private fun totals(table: Element) {
+            val heads = table.select("> thead > tr").lastOrNull()?.select("> th").orEmpty()
+            for (row in table.select("> tfoot > tr")) {
+                val cells = row.select("> td")
+                val title = cells.firstOrNull { text(it).isNotEmpty() } ?: continue
+                val values = cells.drop(cells.indexOf(title) + 1).mapNotNull { cell ->
+                    Cell(text(heads.getOrNull(cells.indexOf(cell))), text(cell)).takeIf { it.text.isNotEmpty() }
+                }
+                if (values.isNotEmpty()) blocks += Block.Item(title = text(title), value = values.last(), cells = values.dropLast(1))
             }
         }
 
@@ -849,6 +971,9 @@ object PageParser {
 
     internal fun escape(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
+    /** Whether [row] is about someone who left the course. */
+    internal fun absent(row: Element): Boolean = row.hasClass("eliminado")
+
     internal fun isScript(a: Element): Boolean = a.attr("href").let { it.startsWith("javascript:") || it.startsWith("#") || it.isEmpty() }
 
     internal fun tone(e: Element?): Tone = when {
@@ -898,6 +1023,10 @@ object PageParser {
     // Marks where a chart was once its scripts are gone.
     private const val CHART = "sailer-chart"
     private const val ATTENDANCE = "asistencias2"
+    private const val GRADES = "notas"
+    private const val ACTS = "actas"
+    // The id of a table.
+    private const val SUBMISSIONS = "lista_entregas"
     private const val STATISTICS = "estadisticas_curso"
     // Lists where each row says how it's going, and until when.
     private val STATED = setOf("tests", "coevaluaciones")
