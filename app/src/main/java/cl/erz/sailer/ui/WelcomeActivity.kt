@@ -91,17 +91,8 @@ class WelcomeActivity : SailerActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!::binding.isInitialized) return
-        // Into the new language: out, change, back in.
-        val texts = listOf(binding.subtitle, binding.languageLabel, binding.languageNext)
-        if (!binding.sea.moves || onThemePage) return showTexts()
-        texts.forEachIndexed { i, view ->
-            view.animate().alpha(0f).translationY(-dp(8f)).setStartDelay(0).setDuration(120).withEndAction {
-                if (i == 0) showTexts()
-                view.translationY = dp(8f)
-                view.animate().alpha(1f).translationY(0f).setDuration(220).start()
-            }.start()
-        }
+        // In place: fading the texts and the button out and in looked like a flicker.
+        if (::binding.isInitialized) showTexts()
     }
 
     private fun showTexts() {
