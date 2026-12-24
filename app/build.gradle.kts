@@ -22,6 +22,7 @@ android {
         targetSdk = 34
         versionCode = 6
         versionName = "1.1.2"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -36,6 +37,12 @@ android {
     }
 
     buildTypes {
+        // Its own app, so that it installs next to the published one, which is
+        // signed with another key.
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Sailer Debug"
+        }
         release {
             if (releaseSigning != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false

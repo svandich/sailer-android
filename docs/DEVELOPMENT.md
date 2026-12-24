@@ -194,6 +194,11 @@ when it changes (the app list always has it).
 through it (`AppSettings.isWelcomed`). To see it again without losing your login,
 install a copy with another `applicationIdSuffix`.
 
+Debug builds are an app of their own, "Sailer Debug" (`cl.erz.sailer.debug`), with
+their own login and settings: they install next to the published app, whose
+signature is another. Classes keep the `cl.erz.sailer` package, so with adb an
+activity is `cl.erz.sailer.debug/cl.erz.sailer.ui.MainActivity`.
+
 The theme is picked in `ThemePickerActivity` (or `WelcomeActivity`), with
 `ThemePicker`: one phone per theme, drawn by `ThemePreview` from the theme's `Palette`, on a screen that blends its own colors
 between the two themes the swipe is at. A new theme shows up there by itself.
