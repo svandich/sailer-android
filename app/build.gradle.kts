@@ -23,6 +23,7 @@ android {
         versionCode = 6
         versionName = "1.1.2"
         manifestPlaceholders["appLabel"] = "@string/app_name"
+        buildConfigField("boolean", "READ_ONLY", "false")
     }
 
     signingConfigs {
@@ -42,6 +43,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "Sailer Debug"
+            // -PreadOnly: native pages can't send anything, to try them on real courses.
+            buildConfigField("boolean", "READ_ONLY", providers.gradleProperty("readOnly").isPresent.toString())
         }
         release {
             if (releaseSigning != null) signingConfig = signingConfigs.getByName("release")

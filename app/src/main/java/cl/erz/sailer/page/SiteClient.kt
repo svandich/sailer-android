@@ -1,5 +1,6 @@
 package cl.erz.sailer.page
 
+import cl.erz.sailer.BuildConfig
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -85,6 +86,7 @@ class SiteClient(private val context: Context) {
     }
 
     private fun send(connection: HttpURLConnection, fields: List<Pair<String, String>>, multipart: Boolean, file: Upload?) {
+        if (BuildConfig.READ_ONLY && fields.none { it == "accion" to "bajar" }) throw IOException("Read-only build: not sent")
         connection.requestMethod = "POST"
         connection.doOutput = true
         if (!multipart) {
