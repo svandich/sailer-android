@@ -583,7 +583,10 @@ class PageParserTest {
                <a href="https://example.com/x" class="button info"><span class="fa-brands fa-x-twitter"></span> Noticias</a><a href="https://example.com/" class="button info">Sitio</a></div>
                <div class="servicios"><div class="servicio"><img src="/d/blog.png" /><h1>Blogs</h1><p>Publica.</p></div></div>
                <ul><li>2017: El <a href="https://example.com/">Centro</a> se separa.</li><li><a href="https://example.com/f">Facultad</a></li></ul><div><img src="/d/images/mascota/x.png" /></div>""", "paginas/rrss", "paginas",
-        ).blocks
+        ).blocks.also {
+            assertEquals(Block.Doodle("https://www.u-cursos.cl/d/images/mascota/ucursos_ok.svg"), it.first())
+            assertEquals(Block.Doodle("https://www.u-cursos.cl/d/images/mascota/x.png"), it.last())
+        }.drop(1).dropLast(1)
         assertEquals(listOf("Stickers" to Brand.WHATSAPP, "Noticias" to Brand.X, "Sitio" to Brand.LINK), rows.take(3).map { (it as Block.Item).title to it.brand })
         assertEquals(Block.Item(title = "Blogs", subtitle = "Publica.", icon = "https://www.u-cursos.cl/d/blog.png"), rows[3])
         assertTrue((rows[4] as Block.Text).html.startsWith("• 2017: El <a"))

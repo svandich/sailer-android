@@ -103,8 +103,6 @@ object PageParser {
             }
             for (e in body.select("em.ok:has(.tooltip)")) e.replaceWith(Element("div").addClass("pill").addClass("ok").text("✓ " + text(e)))
             body.select("td[rowspan]:has(.viz)").addClass(CHART)
-            // Small on the site, but alone in a row it would fill the screen.
-            if (module == PAGES) body.select("img[src*=/mascota/]").remove()
             body.select("script, style, noscript, .viz, .oauth, .sidebar, .mce, object, .lista, .numeracion, .espera").remove()
             // An embedded video becomes a link to it.
             for (e in body.select("iframe[src]")) {
@@ -201,8 +199,14 @@ object PageParser {
                 module == ATTENDANCE && e.`is`("div.objetoflex") -> student(e)
                 e.`is`(".stats-flex") -> e.children().forEach { blocks += Block.Field(text(it.selectFirst("p")), escape(text(it.selectFirst("strong")))) }
                 e.`is`("dl.iconos") -> icons(e)
-                // It says there's nothing to see, or is only there to greet.
-                e.hasClass("mascota") -> if (text(e).isNotEmpty() || module != PAGES) blocks += Block.Empty(text(e))
+                // It says there's nothing to see, or is only there to greet: then its picture is in the site's styles.
+                module == PAGES && e.hasClass("mascota") && text(e).isEmpty() -> {
+                    val mood = e.classNames().firstOrNull { it.startsWith("mascota-") }?.removePrefix("mascota-")?.takeUnless { it == "info" }
+                    blocks += Block.Doodle("https://www.u-cursos.cl/d/images/mascota/ucursos${mood?.let { "_$it" }.orEmpty()}.svg")
+                }
+                module == PAGES && text(e).isEmpty() && e.select("img").singleOrNull()?.attr("src")?.contains("/mascota/") == true ->
+                    blocks += Block.Doodle(e.selectFirst("img")!!.absUrl("src"))
+                e.hasClass("mascota") -> blocks += Block.Empty(text(e))
                 module == PAGES && e.children().size > 1 && e.children().all { it.`is`("a.button[href]") } -> e.children().forEach { a ->
                     blocks += Block.Item(title = text(a), url = a.absUrl("href"), brand = brand(a))
                 }

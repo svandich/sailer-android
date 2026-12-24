@@ -206,6 +206,7 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         is Block.Fold -> TYPE_FOLD
         is Block.Text -> TYPE_TEXT
         is Block.Empty -> TYPE_EMPTY
+        is Block.Doodle -> TYPE_DOODLE
         is Block.Field -> TYPE_FIELD
         is Block.Profile -> TYPE_PROFILE
         is Block.Preview -> TYPE_PREVIEW
@@ -259,6 +260,11 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
             TYPE_TEXT -> FrameLayout(context).apply {
                 addView(TextView(context).apply { textSize = 15f; setLineSpacing(0f, 1.15f) })
             }
+            TYPE_DOODLE -> ImageView(context).apply {
+                setPadding(0, dp(16), 0, dp(16))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
             TYPE_EMPTY -> TextView(context).apply {
                 textSize = 16f
                 gravity = Gravity.CENTER
@@ -283,7 +289,7 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         }
         view.layoutParams = (view.layoutParams as? ViewGroup.MarginLayoutParams ?: RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
+            height = if (viewType == TYPE_DOODLE) view.dp(DOODLE_DP + 32) else ViewGroup.LayoutParams.WRAP_CONTENT
             if (viewType == TYPE_SEARCH) setMargins(view.dp(16), view.dp(12), view.dp(16), view.dp(4))
         }
         return Holder(view)
@@ -301,6 +307,7 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
             is Block.Fold -> bindFold(view, block)
             is Block.Text -> bindText(view as FrameLayout, block)
             is Block.Empty -> (view as TextView).text = block.text
+            is Block.Doodle -> bindDoodle(view as ImageView, block)
             is Block.Field -> bindField(view as LinearLayout, block)
             is Block.Profile -> bindProfile(view, block)
             is Block.Preview -> (view as ViewGroup).getChildAt(0).setOnClickListener {
@@ -705,6 +712,17 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
             view.setImageDrawable(RoundedBitmapDrawableFactory.create(view.resources, bitmap).apply {
                 if (isRound) isCircular = true else cornerRadius = view.dp(4).toFloat()
             })
+        }
+    }
+
+    private fun bindDoodle(view: ImageView, block: Block.Doodle) {
+        if (view.tag == block.image) return
+        view.tag = block.image
+        view.setImageDrawable(null)
+        scope.launch {
+            // Drawings (SVG) are rendered at a quarter of the limit.
+            val bitmap = SiteIcons.loadImage(view.context, block.image, view.dp(DOODLE_DP) * 4) ?: return@launch
+            if (view.tag == block.image) view.setImageBitmap(bitmap)
         }
     }
 
@@ -1164,6 +1182,8 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         const val TYPE_GRADE = 18
         const val TYPE_ENTRY = 20
         const val TYPE_TALLY = 21
+        const val TYPE_DOODLE = 22
+        const val DOODLE_DP = 160
         const val PHOTO_PX = 600
         const val DOT_DP = 8
     }

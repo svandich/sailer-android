@@ -80,6 +80,8 @@ sealed interface Block {
     data class Fold(val text: String, val url: String, val rows: List<Block>?, val isOpen: Boolean, val isLoading: Boolean = false) : Block
     data class Text(val html: String, val tone: Tone = Tone.NONE) : Block
     data class Empty(val text: String) : Block
+    /** The site's mascot, only there to greet. */
+    data class Doodle(val image: String) : Block
 
     /** A list row: a material, a grade, a member, a search result... */
     data class Item(
