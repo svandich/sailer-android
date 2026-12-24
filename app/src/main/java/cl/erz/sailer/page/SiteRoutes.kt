@@ -13,7 +13,7 @@ object SiteRoutes {
         "asistencias2", "afiches", "cursos_departamento", "foro_institucion", "notas_institucion", "novedades_institucion",
         "datos_institucion", "comunidades", "mis_canales", "todos_cursos", "favoritos", "datos_usuario", "mi_blog",
         "correo_usuario", "tareas_usuario", "buscador", "datos_ramo",
-        "tests", "coevaluaciones", "rubricas", "servicios_comunidades", "estadisticas_curso", "servicios",
+        "tests", "coevaluaciones", "rubricas", "servicios_comunidades", "estadisticas_curso", "servicios", "paginas",
     )
 
     // The calendar's own views are CalendarActivity's; these are its other pages.
@@ -22,8 +22,8 @@ object SiteRoutes {
 
     // Pages that are applications of their own: answering a survey, taking
     // attendance, tagging and uploading photos, joining a community, taking a test,
-    // grouping a course's members.
-    private val WEB_ONLY = Regex("^(encuestas/o/.*|encuestas/responder.*|asistencias2/attendance.*|galeria/(objeto|agregar|editar).*|integrantes/(?!stats$).+|servicios/(?!visibilidades$).+|tests/(?!(responder|preguntas_revisar)$).+|coevaluaciones/(?!detalle$).+|rubricas/.+)$")
+    // grouping a course's members, writing to the site's team (with its own uploader).
+    private val WEB_ONLY = Regex("^(encuestas/o/.*|encuestas/responder.*|asistencias2/attendance.*|galeria/(objeto|agregar|editar).*|integrantes/(?!stats$).+|servicios/(?!visibilidades$).+|tests/(?!(responder|preguntas_revisar)$).+|coevaluaciones/(?!detalle$).+|rubricas/.+|paginas/contact.*)$")
 
     // A place's root, which redirects to one of its sections.
     private val ROOT = Regex("^/(usuario/[0-9a-f]{32}|[^/]+/\\d+|[^/]+/\\d{4}/\\d+/[^/]+/\\d+(/grupos/\\d+/\\d+)?|[a-z]+/[A-Z]{2}[A-Z0-9]*)/?$")

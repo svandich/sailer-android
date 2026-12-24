@@ -29,7 +29,8 @@ the session of its `WebView`; whatever has no native version opens in that
 
 1. `page/SiteRoutes.kt` decides by URL whether a page is native, a download,
    or left to the WebView (answering surveys and tests, joining a community,
-   tagging photos, taking attendance, grouping or importing a course).
+   tagging photos, taking attendance, grouping or importing a course,
+   the contact form).
 2. `page/SiteClient.kt` fetches it with the WebView's cookies.
 3. `page/PageParser.kt` turns the HTML into a `SitePage`: a list of `Block`s
    (rows, posts, fields, bars, photos, forms...). It goes by the site's shared

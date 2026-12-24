@@ -103,6 +103,8 @@ object PageParser {
             }
             for (e in body.select("em.ok:has(.tooltip)")) e.replaceWith(Element("div").addClass("pill").addClass("ok").text("✓ " + text(e)))
             body.select("td[rowspan]:has(.viz)").addClass(CHART)
+            // Small on the site, but alone in a row it would fill the screen.
+            if (module == PAGES) body.select("img[src*=/mascota/]").remove()
             body.select("script, style, noscript, .viz, .oauth, .sidebar, .mce, object, .lista, .numeracion, .espera").remove()
             // An embedded video becomes a link to it.
             for (e in body.select("iframe[src]")) {
@@ -199,7 +201,13 @@ object PageParser {
                 module == ATTENDANCE && e.`is`("div.objetoflex") -> student(e)
                 e.`is`(".stats-flex") -> e.children().forEach { blocks += Block.Field(text(it.selectFirst("p")), escape(text(it.selectFirst("strong")))) }
                 e.`is`("dl.iconos") -> icons(e)
-                e.hasClass("mascota") -> blocks += Block.Empty(text(e))
+                // It says there's nothing to see, or is only there to greet.
+                e.hasClass("mascota") -> if (text(e).isNotEmpty() || module != PAGES) blocks += Block.Empty(text(e))
+                module == PAGES && e.children().size > 1 && e.children().all { it.`is`("a.button[href]") } -> e.children().forEach { a ->
+                    blocks += Block.Item(title = text(a), url = a.absUrl("href"), brand = brand(a))
+                }
+                module == PAGES && e.hasClass("servicio") ->
+                    blocks += Block.Item(title = text(e.selectFirst("h1")), subtitle = text(e.selectFirst("p")), icon = e.selectFirst("img")?.absUrl("src"))
                 e.`is`("ul.modulo, ul.submodulo") -> e.select("> li > a[href]").filterNot(::isScript).also {
                     // An item's own tabs ("Detalle", "Editar") matter more than its section's.
                     if (e.hasClass("submodulo") && it.isNotEmpty()) tabs.clear()
@@ -240,6 +248,11 @@ object PageParser {
         private fun student(e: Element) {
             val name = text(e.selectFirst("h2")).ifEmpty { text(e.selectFirst("h1")) }
             blocks += Block.Post(id = HEADER_ID, title = "", url = null, date = "", html = "", person = Person(name, e.selectFirst("img.foto, img.avatar")?.absUrl("src"), null))
+        }
+
+        private fun brand(a: Element): Brand {
+            val icon = a.selectFirst("[class*=fa-]")?.classNames().orEmpty()
+            return Brand.entries.firstOrNull { "fa-" + it.name.lowercase() in icon } ?: if ("fa-x-twitter" in icon) Brand.X else Brand.LINK
         }
 
         /** What can be set up in a course: an icon, a link and what it's for. */
@@ -604,6 +617,8 @@ object PageParser {
                         blocks += Block.Heading(li.children().takeWhile { it !== nested }.joinToString(" ") { text(it) })
                         list(nested)
                     }
+                    // A sentence with a link in it, not a link.
+                    module == PAGES && text(li) != text(li.selectFirst("a")) -> blocks += Block.Text("• " + richHtml(li))
                     li.selectFirst("a[href]")?.let { !isScript(it) } == true -> {
                         val a = li.selectFirst("a[href]")!!
                         blocks += Block.Item(title = text(a), url = a.absUrl("href"), subtitle = text(li).removePrefix(text(a)).trim(), icon = li.selectFirst("img.icono")?.absUrl("src"))
@@ -1025,6 +1040,8 @@ object PageParser {
     private const val ATTENDANCE = "asistencias2"
     private const val GRADES = "notas"
     private const val ACTS = "actas"
+    // About the site itself: its networks, its history, its terms.
+    private const val PAGES = "paginas"
     // The id of a table.
     private const val SUBMISSIONS = "lista_entregas"
     private const val STATISTICS = "estadisticas_curso"

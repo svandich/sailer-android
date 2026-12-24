@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import cl.erz.sailer.R
 import cl.erz.sailer.page.Block
+import cl.erz.sailer.page.Brand
 import cl.erz.sailer.page.Link
 import cl.erz.sailer.page.Person
 import cl.erz.sailer.page.Role
@@ -363,12 +364,18 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
         // Whose it is tells more than what kind of thing it is, except where kinds are mixed.
         val avatar = item.person?.avatar
         when {
+            item.brand != null -> {
+                icon.tag = null // A picture still loading for the row's last use would land here.
+                icon.visibility = View.VISIBLE
+                icon.setImageResource(brandIcon(item.brand))
+            }
             item.icon != null -> bindImage(icon, item.icon, isRound = false)
             avatar != null -> bindImage(icon, avatar, isRound = true)
             else -> icon.visibility = View.GONE
         }
         // A role on its own is a plain face: it needs less room than a photo or a logo.
-        val inset = if (item.icon != null && "/cargos/" in item.icon) view.dp(5) else 0
+        val inset = if (item.icon != null && "/cargos/" in item.icon) view.dp(5) else if (item.brand != null) view.dp(8) else 0
+        icon.imageTintList = if (item.brand != null) ColorStateList.valueOf(palette.accentText) else null
         icon.setPadding(inset, inset, inset, inset)
         // In the history, over what was published.
         val isService = item.icon != null && "/servicios/" in item.icon
@@ -525,6 +532,16 @@ class PageAdapter(private val scope: CoroutineScope, private val palette: Palett
             setTextColor(toneColor(entry.total.tone, palette.onSurface))
             contentDescription = "${entry.total.label} ${entry.total.text}"
         })
+    }
+
+    private fun brandIcon(brand: Brand) = when (brand) {
+        Brand.LINK -> R.drawable.ic_link
+        Brand.WHATSAPP -> R.drawable.ic_brand_whatsapp
+        Brand.TELEGRAM -> R.drawable.ic_brand_telegram
+        Brand.INSTAGRAM -> R.drawable.ic_brand_instagram
+        Brand.X -> R.drawable.ic_brand_x_twitter
+        Brand.FACEBOOK -> R.drawable.ic_brand_facebook
+        Brand.LINKEDIN -> R.drawable.ic_brand_linkedin
     }
 
     private fun stateIcon(tone: Tone) = when (tone) {

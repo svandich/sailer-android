@@ -55,6 +55,8 @@ data class Person(val name: String, val avatar: String?, val url: String?, val r
 /** What someone is in the course ("Estudiante", "Profesor de Cátedra"), with the site's icon for it. */
 data class Role(val name: String, val icon: String)
 
+enum class Brand { LINK, WHATSAPP, TELEGRAM, INSTAGRAM, X, FACEBOOK, LINKEDIN }
+
 enum class Tone { NONE, OK, WARN, WRONG, INFO }
 
 /** With [people], the address that answers with who it counts (see [PageParser.people]). */
@@ -87,6 +89,8 @@ sealed interface Block {
         val person: Person? = null,
         val date: String = "",
         val icon: String? = null,
+        /** Where it leads, for links outside the site: they have no picture of their own. */
+        val brand: Brand? = null,
         val pills: List<Pill> = emptyList(),
         /** The row's main figure (a grade's average, a count), shown large at its end. */
         val value: Cell? = null,

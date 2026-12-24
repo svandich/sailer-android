@@ -576,4 +576,20 @@ class PageParserTest {
         assertEquals(true, row.isNested)
         assertEquals(Block.Fold("Primavera 2026", "https://www.u-cursos.cl/x/2/cursos_departamento/indice?id=2026.2", null, isOpen = false), closed)
     }
+
+    @Test fun pagesAboutTheSite() {
+        val rows = page(
+            """<div class="mascota mascota-ok"></div><div><a href="https://example.com/s" class="button info"><span class="fa-brands fa-whatsapp"></span> Stickers</a>
+               <a href="https://example.com/x" class="button info"><span class="fa-brands fa-x-twitter"></span> Noticias</a><a href="https://example.com/" class="button info">Sitio</a></div>
+               <div class="servicios"><div class="servicio"><img src="/d/blog.png" /><h1>Blogs</h1><p>Publica.</p></div></div>
+               <ul><li>2017: El <a href="https://example.com/">Centro</a> se separa.</li><li><a href="https://example.com/f">Facultad</a></li></ul><div><img src="/d/images/mascota/x.png" /></div>""", "paginas/rrss", "paginas",
+        ).blocks
+        assertEquals(listOf("Stickers" to Brand.WHATSAPP, "Noticias" to Brand.X, "Sitio" to Brand.LINK), rows.take(3).map { (it as Block.Item).title to it.brand })
+        assertEquals(Block.Item(title = "Blogs", subtitle = "Publica.", icon = "https://www.u-cursos.cl/d/blog.png"), rows[3])
+        assertTrue((rows[4] as Block.Text).html.startsWith("• 2017: El <a"))
+        assertEquals("Facultad", (rows[5] as Block.Item).title)
+        assertEquals(6, rows.size)
+        assertTrue(SiteRoutes.isNative("https://www.u-cursos.cl/m/paginas/terms"))
+        assertFalse(SiteRoutes.isNative("https://www.u-cursos.cl/dev/paginas/contacto"))
+    }
 }
