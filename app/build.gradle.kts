@@ -6,7 +6,7 @@ plugins {
 }
 
 // Release signing key, read from keystore.properties at the project root
-// (git-ignored; see docs/FDROID.md in the sailer-web repo). Without it, assembleRelease produces an
+// (git-ignored; see docs/FDROID.md in the sailer-landing repo). Without it, assembleRelease produces an
 // unsigned APK.
 val releaseSigning = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { f ->
     Properties().apply { f.inputStream().use { load(it) } }

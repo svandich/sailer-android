@@ -132,7 +132,7 @@ what's on your system).
 
 Release builds (`./gradlew assembleRelease`) are signed only when a
 git-ignored `keystore.properties` exists; publishing to GitHub and the F-Droid
-repo is described in `docs/FDROID.md` of the `sailer-web` repo.
+repo is described in `docs/FDROID.md` of the `sailer-landing` repo.
 
 Note: AGP 9+ has Kotlin support built in, so there's no separate
 `org.jetbrains.kotlin.android` plugin in these build files (it now errors if
@@ -361,4 +361,4 @@ docs/notifications.md notifications research (git-ignored, local only)
 `README.md` is for people who use the app: what it does, how to install
 it, privacy. Anything about the code, building or internals goes here.
 The website (sailer.erz.cl) and the F-Droid repo live in a separate repo,
-`sailer-web`, with its own README and deploy notes.
+`sailer-landing`, with its own README and deploy notes.

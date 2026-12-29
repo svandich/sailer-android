@@ -3,8 +3,8 @@
 The single reference for how Sailer looks, in the app and on
 [sailer.erz.cl](https://sailer.erz.cl). A browsable version with live swatches
 is at [sailer.erz.cl/design](https://sailer.erz.cl/design/)
-(`site/design/index.html` in the `sailer-web` repo). When a value changes,
-change it here, in `app/src/main/res/values*/colors.xml`, and in sailer-web's
+(`site/design/index.html` in the `sailer-landing` repo). When a value changes,
+change it here, in `app/src/main/res/values*/colors.xml`, and in sailer-landing's
 `site/assets/site.css`
 (`:root`) together. Paths are relative to the repo root.
 
@@ -182,7 +182,7 @@ toolbar 2.6:1, on its accent 2.0:1, on its status bar 3.5:1, on its primary
 | Code / URLs | system monospace | 500 | |
 
 Both faces are OFL-licensed and self-hosted on the site
-(sailer-web `site/assets/fonts/`); no Google Fonts requests. For the app, Bricolage
+(sailer-landing `site/assets/fonts/`); no Google Fonts requests. For the app, Bricolage
 Grotesque can be bundled as `res/font/` for titles (login screen, About,
 empty states).
 
