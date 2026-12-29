@@ -123,31 +123,12 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/gridScroll"
+        <!-- A page per period: CalendarPagerAdapter. -->
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/periods"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:fillViewport="true">
-
-            <cl.erz.sailer.ui.calendar.TimeGridView
-                android:id="@+id/timeGrid"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </androidx.core.widget.NestedScrollView>
-
-        <cl.erz.sailer.ui.calendar.MonthGridView
-            android:id="@+id/monthGrid"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="16dp"
-            android:visibility="gone" />
+            android:saveEnabled="false" />
 
         <LinearLayout
             android:id="@+id/errorBox"

@@ -12,14 +12,17 @@ import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import cl.erz.sailer.R
 import cl.erz.sailer.calendar.CalendarEvent
+import cl.erz.sailer.calendar.CalendarPeriods
 import cl.erz.sailer.calendar.CalendarRepository
 import cl.erz.sailer.calendar.EventColors
 import cl.erz.sailer.calendar.ICalendar
 import cl.erz.sailer.databinding.ActivityCalendarBinding
 import cl.erz.sailer.ui.calendar.CalendarListAdapter
+import cl.erz.sailer.ui.calendar.CalendarPagerAdapter
 import cl.erz.sailer.ui.calendar.MonthGridView
 import cl.erz.sailer.ui.calendar.TimeGridView
 import cl.erz.sailer.page.SiteChanges
@@ -34,7 +37,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.text.Collator
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -43,6 +45,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.IsoFields
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * A native version of u-cursos.cl's calendar module: a person's Horario
@@ -79,7 +82,18 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
     private val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
     private val hiddenKinds = mutableSetOf<String>()
 
-    private val listAdapter = CalendarListAdapter(::showEvent) { day -> switchTo(MODE_DAY, day) }
+    private lateinit var periods: CalendarPeriods
+    private val pagerAdapter = CalendarPagerAdapter(
+        kind = {
+            when (mode) {
+                in GRID_MODES -> CalendarPagerAdapter.Kind.GRID
+                MODE_MONTH -> CalendarPagerAdapter.Kind.MONTH
+                else -> CalendarPagerAdapter.Kind.LIST
+            }
+        },
+        newList = { CalendarListAdapter(::showEvent) { day -> switchTo(MODE_DAY, day) } },
+        bind = ::bindPage,
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,18 +127,14 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
         setUpTabs()
         binding.previous.setOnClickListener { move(-1) }
         binding.next.setOnClickListener { move(1) }
-        binding.today.setOnClickListener { date = LocalDate.now(); render() }
+        binding.today.setOnClickListener { goTo(LocalDate.now()) }
         binding.period.setOnClickListener { pickDate() }
         binding.showPast.isChecked = showPast
         binding.showPast.setOnCheckedChangeListener { _, checked -> showPast = checked; render() }
         binding.errorRetry.setOnClickListener { refresh() }
         binding.errorWeb.setOnClickListener { openInWebView(currentWebUrl()) }
 
-        binding.timeGrid.listener = this
-        binding.monthGrid.listener = this
-        binding.list.layoutManager = LinearLayoutManager(this)
-        binding.list.adapter = listAdapter
-        binding.gridScroll.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> binding.timeGrid.viewportHeight = v.height }
+        setUpPeriods()
 
         repository.cachedEvents()?.let { setEvents(it) }
         render()
@@ -152,27 +162,49 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
         })
     }
 
+    private fun setUpPeriods() {
+        periods = CalendarPeriods(mode, date, CalendarPagerAdapter.MIDDLE)
+        binding.periods.apply {
+            adapter = pagerAdapter
+            setCurrentItem(CalendarPagerAdapter.MIDDLE, false)
+            offscreenPageLimit = 1 // The next period is there as soon as the finger moves.
+            // By default a pager waits for twice the movement a vertical scroll
+            // does, so the scroll would take any swipe that's a bit slanted.
+            (getChildAt(0) as RecyclerView).setScrollingTouchSlop(RecyclerView.TOUCH_SLOP_DEFAULT)
+            registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    date = periods.dateAt(position)
+                    renderHeader()
+                }
+            })
+        }
+    }
+
     private fun switchTo(newMode: String, day: LocalDate) {
+        if (newMode == mode) {
+            goTo(day)
+            return
+        }
         date = day
-        if (newMode != mode) {
-            mode = newMode
-            prefs.edit().putString(PREF_MODE, mode).apply()
-            binding.tabs.getTabAt(MODES.indexOf(mode))?.takeIf { !it.isSelected }?.select()
-        }
+        mode = newMode
+        // The page on screen becomes the one for this day in the new view.
+        periods = CalendarPeriods(mode, date, binding.periods.currentItem)
+        pagerAdapter.reset()
+        prefs.edit().putString(PREF_MODE, mode).apply()
         render()
     }
 
-    private fun move(direction: Int) {
-        date = when (mode) {
-            MODE_DAY -> date.plusDays(direction.toLong())
-            MODE_THREE_DAYS -> date.plusDays(3L * direction)
-            MODE_MONTH -> date.plusMonths(direction.toLong())
-            else -> date.plusWeeks(direction.toLong())
-        }
+    private fun move(direction: Int) = binding.periods.setCurrentItem(binding.periods.currentItem + direction, true)
+
+    /** Slides to [day] if it's near, or shows it right away. */
+    private fun goTo(day: LocalDate) {
+        val current = binding.periods.currentItem
+        val page = periods.pageOf(day)?.takeIf { abs(it - current) <= MAX_SLIDE } ?: current
+        date = day
+        periods = CalendarPeriods(mode, day, page)
+        binding.periods.setCurrentItem(page, true)
         render()
     }
-
-    override fun onSwipe(direction: Int) = move(direction)
 
     override fun onEventClick(event: CalendarEvent) = showEvent(event)
 
@@ -183,8 +215,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
             .setSelection(date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
             .build()
         picker.addOnPositiveButtonClickListener { millis ->
-            date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-            render()
+            goTo(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
         }
         picker.show(supportFragmentManager, "date")
     }
@@ -234,7 +265,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
         } else {
             binding.errorText.setText(message)
             binding.errorBox.visibility = View.VISIBLE
-            listOf(binding.gridScroll, binding.monthGrid, binding.list).forEach { it.visibility = View.GONE }
+            binding.periods.visibility = View.GONE
         }
     }
 
@@ -262,78 +293,85 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
 
     private fun render() {
         if (!::binding.isInitialized) return
-        val today = LocalDate.now()
+        renderHeader()
+        renderFilters()
+        binding.periods.visibility = if (loaded) View.VISIBLE else View.GONE
+        if (!loaded) return
+        binding.errorBox.visibility = View.GONE
+        pagerAdapter.refresh()
+    }
+
+    /** What's around the periods, for the one on screen. */
+    private fun renderHeader() {
         binding.tabs.getTabAt(MODES.indexOf(mode))?.takeIf { !it.isSelected }?.select()
         binding.period.text = periodTitle()
         val paged = mode != MODE_SUMMARY
+        binding.periods.isUserInputEnabled = paged
         binding.previous.visibility = if (paged) View.VISIBLE else View.INVISIBLE
         binding.next.visibility = if (paged) View.VISIBLE else View.INVISIBLE
         binding.today.visibility = if (paged) View.VISIBLE else View.INVISIBLE
         binding.period.isClickable = paged
         binding.filtersScroll.visibility = if (paged) View.VISIBLE else View.GONE
         binding.showPast.visibility = if (paged) View.GONE else View.VISIBLE
-        renderFilters()
+    }
 
-        if (!loaded) {
-            listOf(binding.gridScroll, binding.monthGrid, binding.list).forEach { it.visibility = View.GONE }
-            return
-        }
-        binding.errorBox.visibility = View.GONE
-        binding.gridScroll.visibility = if (mode in GRID_MODES) View.VISIBLE else View.GONE
-        binding.monthGrid.visibility = if (mode == MODE_MONTH) View.VISIBLE else View.GONE
-        binding.list.visibility = if (mode == MODE_AGENDA || mode == MODE_SUMMARY) View.VISIBLE else View.GONE
-
-        when (mode) {
-            in GRID_MODES -> {
+    /** Fills a page with its period. Those next to the one on screen are filled too, so their holidays load before they're seen. */
+    private fun bindPage(page: CalendarPagerAdapter.Page, position: Int) {
+        val date = periods.dateAt(position)
+        val today = LocalDate.now()
+        when (page) {
+            is CalendarPagerAdapter.Grid -> {
                 val days = when (mode) {
                     MODE_DAY -> listOf(date)
                     MODE_THREE_DAYS -> (0L..2L).map { date.plusDays(it) }
-                    else -> weekOf(date).let { monday -> (0L..6L).map { monday.plusDays(it) } }
+                    else -> CalendarPeriods.monday(date).let { monday -> (0L..6L).map { monday.plusDays(it) } }
                 }
                 ensurePages(days.map(YearMonth::from).toSet())
-                binding.timeGrid.setData(days, visibleEvents, colors, isPersonal, today, locale)
+                page.grid.listener = this
+                page.grid.setData(days, visibleEvents, colors, isPersonal, today, locale)
             }
-            MODE_MONTH -> {
+            is CalendarPagerAdapter.Month -> {
                 val month = YearMonth.from(date)
-                ensurePages(listOf(month.minusMonths(1), month, month.plusMonths(1)))
-                binding.monthGrid.setData(month, visibleEvents, colors, isPersonal, today, locale, { n -> resources.getQuantityString(R.plurals.calendar_more, n, n) })
+                ensurePages(listOf(month))
+                page.grid.listener = this
+                page.grid.setData(month, visibleEvents, colors, isPersonal, today, locale) { n -> resources.getQuantityString(R.plurals.calendar_more, n, n) }
             }
-            MODE_AGENDA -> {
-                val to = date.plusDays(AGENDA_DAYS - 1)
-                ensurePages(setOf(YearMonth.from(date), YearMonth.from(to)))
-                val inRange = visibleEvents.filter { it.overlaps(date, to) }
-                val rows = mutableListOf<CalendarListAdapter.Row>()
-                var day = date
-                while (!day.isAfter(to)) {
-                    val onDay = inRange.filter { it.occursOn(day) }.sortedWith(compareBy({ !it.allDay }, { it.start }))
-                    if (onDay.isNotEmpty()) {
-                        rows += CalendarListAdapter.Row.Day(day, dayTitle(day))
-                        onDay.forEach { rows += CalendarListAdapter.Row.Event(it) }
-                    }
-                    day = day.plusDays(1)
-                }
-                if (rows.isEmpty()) rows += CalendarListAdapter.Row.Message(getString(R.string.calendar_empty))
-                listAdapter.submit(rows, colors, ::kindLabel)
-            }
-            MODE_SUMMARY -> {
-                ensurePages(setOf(YearMonth.from(today)))
-                // Like the site: only events added by hand, from today on (or
-                // this year's past ones too), without classes or holidays.
-                val from = if (showPast) today.withDayOfYear(1) else today
-                val list = events.filter { !it.isSchedule && it.kind != CalendarEvent.KIND_HOLIDAY && !it.endDate.isBefore(from) }
-                val rows = mutableListOf<CalendarListAdapter.Row>(CalendarListAdapter.Row.Message(getString(R.string.calendar_summary_legend)))
-                var lastDay: LocalDate? = null
-                for (event in list) {
-                    if (event.startDate != lastDay) {
-                        lastDay = event.startDate
-                        rows += CalendarListAdapter.Row.Day(event.startDate, dayTitle(event.startDate))
-                    }
-                    rows += CalendarListAdapter.Row.Event(event)
-                }
-                if (list.isEmpty()) rows += CalendarListAdapter.Row.Message(getString(R.string.calendar_empty))
-                listAdapter.submit(rows, colors, ::kindLabel)
-            }
+            is CalendarPagerAdapter.Rows -> page.rows.submit(if (mode == MODE_SUMMARY) summaryRows(today) else agendaRows(date), colors, ::kindLabel)
         }
+    }
+
+    private fun agendaRows(from: LocalDate): List<CalendarListAdapter.Row> {
+        val to = from.plusDays(AGENDA_DAYS - 1)
+        ensurePages(setOf(YearMonth.from(from), YearMonth.from(to)))
+        val inRange = visibleEvents.filter { it.overlaps(from, to) }
+        val rows = mutableListOf<CalendarListAdapter.Row>()
+        for (day in (0 until AGENDA_DAYS).map { from.plusDays(it) }) {
+            val onDay = inRange.filter { it.occursOn(day) }.sortedWith(compareBy({ !it.allDay }, { it.start }))
+            if (onDay.isEmpty()) continue
+            rows += CalendarListAdapter.Row.Day(day, dayTitle(day))
+            onDay.forEach { rows += CalendarListAdapter.Row.Event(it) }
+        }
+        if (rows.isEmpty()) rows += CalendarListAdapter.Row.Message(getString(R.string.calendar_empty))
+        return rows
+    }
+
+    // Like the site: only events added by hand, from today on (or this
+    // year's past ones too), without classes or holidays.
+    private fun summaryRows(today: LocalDate): List<CalendarListAdapter.Row> {
+        ensurePages(setOf(YearMonth.from(today)))
+        val from = if (showPast) today.withDayOfYear(1) else today
+        val list = events.filter { !it.isSchedule && it.kind != CalendarEvent.KIND_HOLIDAY && !it.endDate.isBefore(from) }
+        val rows = mutableListOf<CalendarListAdapter.Row>(CalendarListAdapter.Row.Message(getString(R.string.calendar_summary_legend)))
+        var lastDay: LocalDate? = null
+        for (event in list) {
+            if (event.startDate != lastDay) {
+                lastDay = event.startDate
+                rows += CalendarListAdapter.Row.Day(event.startDate, dayTitle(event.startDate))
+            }
+            rows += CalendarListAdapter.Row.Event(event)
+        }
+        if (list.isEmpty()) rows += CalendarListAdapter.Row.Message(getString(R.string.calendar_empty))
+        return rows
     }
 
     private fun renderFilters() {
@@ -396,8 +434,6 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
         else -> kind
     }
 
-    private fun weekOf(day: LocalDate): LocalDate = day.minusDays((day.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
-
     private fun periodTitle(): String {
         val short = DateTimeFormatter.ofPattern("d MMM", locale)
         val thisYear = date.year == LocalDate.now().year
@@ -405,7 +441,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
             MODE_SUMMARY -> getString(R.string.calendar_summary_title)
             MODE_DAY -> dayTitle(date).let { if (thisYear) it else "$it ${date.year}" }
             MODE_WEEK -> {
-                val monday = weekOf(date)
+                val monday = CalendarPeriods.monday(date)
                 val sunday = monday.plusDays(6)
                 getString(R.string.calendar_week_title, monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
                     "${monday.format(short)} – ${sunday.format(short)}".trimDots()) + if (thisYear) "" else " ${date.year}"
@@ -513,6 +549,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
         private const val PREF_HIDDEN_KINDS = "calendar_hidden_kinds"
         private const val MENU_EXTRA_BASE = 1000
         private const val AGENDA_DAYS = 7L
+        private const val MAX_SLIDE = 3
         // A course's calendar is called "FI2002-1 Electromagnetismo"; the top bar shows only the name.
         private val COURSE_CODE = Regex("^[A-Z]+\\d\\w*-\\d+\\s+")
 

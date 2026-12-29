@@ -19,7 +19,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -31,7 +30,6 @@ class MonthGridView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     interface Listener {
         fun onDayClick(date: LocalDate)
-        fun onSwipe(direction: Int)
     }
 
     var listener: Listener? = null
@@ -172,15 +170,6 @@ class MonthGridView @JvmOverloads constructor(context: Context, attrs: Attribute
             val w = ((e.y - headerHeight) / rowH).toInt().coerceIn(0, weeks - 1)
             val d = (e.x / (width / 7f)).toInt().coerceIn(0, 6)
             listener?.onDayClick(firstDay.plusDays(w * 7L + d))
-            return true
-        }
-
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-            val start = e1 ?: return false
-            val dx = e2.x - start.x
-            val dy = e2.y - start.y
-            if (abs(dx) < dp(60f) || abs(dx) < abs(dy) * 1.5f) return false
-            listener?.onSwipe(if (dx < 0) 1 else -1)
             return true
         }
     })

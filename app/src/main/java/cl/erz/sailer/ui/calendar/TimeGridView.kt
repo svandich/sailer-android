@@ -21,7 +21,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -38,7 +37,6 @@ class TimeGridView @JvmOverloads constructor(context: Context, attrs: AttributeS
     interface Listener {
         fun onEventClick(event: CalendarEvent)
         fun onDayClick(date: LocalDate)
-        fun onSwipe(direction: Int)
     }
 
     var listener: Listener? = null
@@ -362,15 +360,6 @@ class TimeGridView @JvmOverloads constructor(context: Context, attrs: AttributeS
             }
             return false
         }
-
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-            val start = e1 ?: return false
-            val dx = e2.x - start.x
-            val dy = e2.y - start.y
-            if (abs(dx) < dp(SWIPE_MIN_DP) || abs(dx) < abs(dy) * 1.5f) return false
-            listener?.onSwipe(if (dx < 0) 1 else -1)
-            return true
-        }
     })
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -386,6 +375,5 @@ class TimeGridView @JvmOverloads constructor(context: Context, attrs: AttributeS
         const val DEFAULT_LAST_HOUR = 19
         const val MAX_ALL_DAY_ROWS = 3
         const val EMPTY_WEEKEND_WEIGHT = 0.55f
-        const val SWIPE_MIN_DP = 60f
     }
 }
