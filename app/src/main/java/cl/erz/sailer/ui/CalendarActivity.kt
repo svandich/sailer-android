@@ -20,6 +20,7 @@ import cl.erz.sailer.calendar.CalendarPeriods
 import cl.erz.sailer.calendar.CalendarRepository
 import cl.erz.sailer.calendar.EventColors
 import cl.erz.sailer.calendar.ICalendar
+import cl.erz.sailer.calendar.SemesterWeeks
 import cl.erz.sailer.databinding.ActivityCalendarBinding
 import cl.erz.sailer.ui.calendar.CalendarListAdapter
 import cl.erz.sailer.ui.calendar.CalendarPagerAdapter
@@ -73,6 +74,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
     private var showPast = false
 
     private var events: List<CalendarEvent> = emptyList()
+    private var semesterWeeks = SemesterWeeks(emptyList())
     private var loaded = false
     private val pages = mutableMapOf<YearMonth, CalendarRepository.Page>()
     private val pageJobs = mutableMapOf<YearMonth, Job>()
@@ -224,6 +226,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
     private fun setEvents(parsed: ICalendar.Parsed) {
         // Events added to this very calendar name it as their source ("Dmitri Ramírez"): nothing to add.
         events = parsed.events.map { if (it.source != null && it.source == parsed.name) it.copy(source = null) else it }
+        semesterWeeks = SemesterWeeks(events)
         loaded = true
         parsed.name?.takeIf { !isPersonal }?.let { supportActionBar?.subtitle = it.replace(COURSE_CODE, "") }
     }
@@ -442,7 +445,8 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
             MODE_WEEK -> {
                 val monday = CalendarPeriods.monday(date)
                 val sunday = monday.plusDays(6)
-                "${monday.format(short)} – ${sunday.format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"
+                val days = "${monday.format(short)} – ${sunday.format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"
+                semesterWeeks.numberOf(date)?.let { getString(R.string.calendar_week_title, it, days) } ?: days
             }
             MODE_THREE_DAYS -> "${date.format(short)} – ${date.plusDays(2).format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"
             MODE_AGENDA -> "${date.format(short)} – ${date.plusDays(AGENDA_DAYS - 1).format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"

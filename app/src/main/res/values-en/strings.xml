@@ -104,6 +104,8 @@
     <string name="calendar_summary_title">Upcoming events</string>
     <string name="calendar_summary_legend">Only manually added events are shown, leaving out schedules and holidays</string>
     <string name="calendar_empty">There are no events in the calendar</string>
+    <!-- The week of the semester and its days. -->
+    <string name="calendar_week_title">Week %1$d · %2$s</string>
     <string name="calendar_day_pattern">EEEE, MMMM d</string>
     <plurals name="calendar_more">
         <item quantity="one">+%d more</item>
