@@ -33,6 +33,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
@@ -187,9 +188,13 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         linkToOpen = null
     }
 
-    /** The site's address in a link tapped in another app. */
-    private fun linkIn(intent: Intent): String? =
-        if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(SiteRoutes::fromOutside) else null
+    /** The site's address in a link tapped in another app, or shared from it. */
+    private fun linkIn(intent: Intent): String? = when (intent.action) {
+        Intent.ACTION_VIEW -> intent.dataString?.let(SiteRoutes::fromOutside)
+        Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { SiteRoutes.fromShared(it.toString()) }
+            .also { if (it == null) Toast.makeText(this, R.string.share_not_site, Toast.LENGTH_LONG).show() }
+        else -> null
+    }
 
     private fun openLink(url: String) {
         binding.drawerLayout.closeDrawer(GravityCompat.START)

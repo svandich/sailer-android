@@ -38,7 +38,8 @@ has none opens in the real site, so nothing is missing.
   semester's courses, communities and institutions, and U-Cursos's doodle on
   special days.
 - **Opens U-Cursos links.** Links to www.u-cursos.cl from other apps open in
-  Sailer. Since Android 12 you have to allow it first, from Settings → Links.
+  Sailer. Since Android 12 you have to allow it first, from Settings → Links;
+  or share the link and pick "Open in Sailer".
 - **Your theme and language.** Ralsei, UCursos+, Classic (the colors of the
   website) or Cobalt2, each light or dark; Spanish or English. Kept even after you sign out.
 

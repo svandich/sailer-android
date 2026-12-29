@@ -16,4 +16,13 @@ class SiteRoutesTest {
         assertNull(SiteRoutes.fromOutside("https://www.u-cursos.cl@example.com/"))
         assertNull(SiteRoutes.fromOutside("javascript:alert(1)"))
     }
+
+    @Test
+    fun `links shared from other apps`() {
+        val site = "https://www.u-cursos.cl"
+        assertEquals("$site/x/foro/?id=1", SiteRoutes.fromShared("$site/x/foro/?id=1"))
+        assertEquals("$site/x/foro/", SiteRoutes.fromShared("Mira https://example.com y esto (http://u-cursos.cl/x/foro/)."))
+        assertNull(SiteRoutes.fromShared("Nada: https://example.com/?u=$site/"))
+        assertNull(SiteRoutes.fromShared("hola"))
+    }
 }

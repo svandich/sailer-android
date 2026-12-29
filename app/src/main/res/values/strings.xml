@@ -51,6 +51,8 @@
     <string name="about_privacy">Privacidad</string>
     <string name="about_accessibility">Accesibilidad</string>
 
+    <string name="share_open">Abrir en Sailer</string>
+    <string name="share_not_site">Ahí no hay un enlace de U-Cursos</string>
     <string name="settings_category_links">Enlaces</string>
     <string name="settings_links">Abrir enlaces de U-Cursos</string>
     <string name="settings_links_on">Los enlaces a www.u-cursos.cl se abren en Sailer.</string>

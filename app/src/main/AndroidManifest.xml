@@ -40,6 +40,13 @@
                 <data android:scheme="http" />
                 <data android:host="www.u-cursos.cl" />
             </intent-filter>
+            <!-- "Abrir en Sailer", when sharing a link: needs nothing allowed.
+                 It's offered for any text, as Android can't filter it. -->
+            <intent-filter android:label="@string/share_open">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- What launchers show: one per theme, with its icon, and only the chosen
