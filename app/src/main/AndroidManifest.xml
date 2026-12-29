@@ -28,7 +28,19 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.Sailer" />
+            android:theme="@style/Theme.Sailer">
+            <!-- Links to the site from other apps. The site only vouches for the
+                 official app, so since Android 12 the user has to choose Sailer
+                 in the system's settings (see SettingsActivity). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="www.u-cursos.cl" />
+            </intent-filter>
+        </activity>
 
         <!-- What launchers show: one per theme, with its icon, and only the chosen
              one enabled (settings/LauncherIcon). The default one is called as the

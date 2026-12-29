@@ -31,4 +31,19 @@
 
     </PreferenceCategory>
 
+    <!-- Only since Android 12: before, Android asks when a link is tapped. -->
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:isPreferenceVisible="false"
+        app:key="links"
+        app:title="@string/settings_category_links">
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="open_links"
+            app:persistent="false"
+            app:title="@string/settings_links" />
+
+    </PreferenceCategory>
+
 </PreferenceScreen>

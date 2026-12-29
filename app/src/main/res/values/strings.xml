@@ -51,6 +51,10 @@
     <string name="about_privacy">Privacidad</string>
     <string name="about_accessibility">Accesibilidad</string>
 
+    <string name="settings_category_links">Enlaces</string>
+    <string name="settings_links">Abrir enlaces de U-Cursos</string>
+    <string name="settings_links_on">Los enlaces a www.u-cursos.cl se abren en Sailer.</string>
+    <string name="settings_links_off">Los enlaces a www.u-cursos.cl se abren en otra app. Toca aquí, permite los enlaces y agrega www.u-cursos.cl. Si tienes la app oficial, quítaselos primero en sus ajustes.</string>
     <string name="settings_category_appearance">Apariencia</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_language">Idioma</string>

@@ -46,6 +46,17 @@ object SiteRoutes {
         return !WEB_ONLY.matches((listOf(segments[at]) + rest).joinToString("/"))
     }
 
+    /** [link], tapped in another app, as this one opens it; null if it isn't the site's. */
+    fun fromOutside(link: String): String? {
+        val match = OUTSIDE.find(link) ?: return null
+        val rest = match.groupValues[1]
+        // Signing in is the app's own business: whoever follows this wants the site.
+        return if (rest.substringBefore('?').trimEnd('/') == "/login") HOME else HOME.trimEnd('/') + rest.ifEmpty { "/" }
+    }
+
+    private const val HOME = "https://www.u-cursos.cl/"
+    private val OUTSIDE = Regex("^https?://www\\.u-cursos\\.cl(?::\\d+)?((?:[/?#].*)?)$", RegexOption.IGNORE_CASE)
+
     /** The path of an https u-cursos.cl URL, null for anything else. */
     private fun path(url: String): String? {
         val bare = url.substringBefore('#').substringBefore('?')

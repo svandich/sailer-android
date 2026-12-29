@@ -130,6 +130,10 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Recreated, or opened from the recent apps, it was already followed.
+        val isNew = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        (if (isNew) linkIn(intent) else null)?.let { linkToOpen = it }
+
         credentialStore = SecureCredentialStore(this)
         if (!credentialStore.hasSavedCredentials()) {
             if (AppSettings.isWelcomed(this)) goToLogin(sessionExpired = false)
@@ -179,7 +183,29 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
             pendingUrl = pages.removeLastOrNull()
             pageHistory.addAll(pages)
         }
+        linkToOpen?.let { if (!isHome(it)) pendingUrl = it }
+        linkToOpen = null
     }
+
+    /** The site's address in a link tapped in another app. */
+    private fun linkIn(intent: Intent): String? =
+        if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(SiteRoutes::fromOutside) else null
+
+    private fun openLink(url: String) {
+        binding.drawerLayout.closeDrawer(GravityCompat.START)
+        when {
+            // Shown as soon as the site is there, see onPageFinished.
+            isRecovering || binding.loadingIndicator.visibility == View.VISIBLE -> pendingUrl = url.takeUnless(::isHome)
+            binding.offlineContainer.visibility == View.VISIBLE -> {
+                pendingUrl = url.takeUnless(::isHome)
+                recoveryAttempts = 0
+                loadHome()
+            }
+            else -> openSiteUrl(url)
+        }
+    }
+
+    private fun isHome(url: String) = url.trimEnd('/') == HOME_URL.trimEnd('/')
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -203,8 +229,9 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         super.onNewIntent(intent)
         // A site page picked elsewhere in the app (AboutActivity's links,
         // CalendarActivity's pages without a native version).
-        val url = intent.getStringExtra(EXTRA_URL) ?: return
         if (!::binding.isInitialized) return
+        linkIn(intent)?.let { return openLink(it) }
+        val url = intent.getStringExtra(EXTRA_URL) ?: return
         when {
             intent.getBooleanExtra(EXTRA_RELOGIN, false) -> onSessionExpired(url)
             intent.getBooleanExtra(EXTRA_IN_WEBVIEW, false) && isUCursosUrl(url) -> openInWebView(url)
@@ -560,10 +587,14 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         if (AttendanceScannerActivity.isScannerUrl(url)) startActivity(AttendanceScannerActivity.intent(this, url))
         else if (CalendarActivity.isCalendarUrl(url)) startActivity(CalendarActivity.intent(this, url))
         else if (SiteRoutes.isNative(url)) showPage(url)
-        else if (url.trimEnd('/') == HOME_URL.trimEnd('/')) loadHome()
+        else if (isHome(url)) loadHome()
         else if (SiteRoutes.isSite(url) && !SiteRoutes.isDownload(url)) openInWebView(url)
         else SiteNavigator.open(this, url)
     }
+
+    /** Whether [openSiteUrl] leaves this screen as it is. */
+    private fun opensOnTop(url: String) =
+        AttendanceScannerActivity.isScannerUrl(url) || CalendarActivity.isCalendarUrl(url) || SiteRoutes.isDownload(url) || !SiteRoutes.isSite(url)
 
     private fun confirmLogout(siteLogoutUrl: String?) {
         AlertDialog.Builder(this)
@@ -729,7 +760,18 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
                         if (isSyncingPreferences) pageFragment.reload() // In the new language.
                     }
                     else if (!preferWeb && SiteRoutes.isNative(target)) showPage(target)
-                    else if (target != url) openSiteUrl(target)
+                    else if (target != url) {
+                        if (opensOnTop(target)) {
+                            // Something has to be under it.
+                            if (SiteRoutes.isNative(url)) showPage(url) else showContent()
+                            openSiteUrl(target)
+                        } else {
+                            // The rest is done once it loads: changing the site's
+                            // preferences now would leave this page instead.
+                            openSiteUrl(target)
+                            return@evaluateJavascript
+                        }
+                    }
                     else showContent()
                     isSyncingPreferences = false
                     syncSitePreferences()
@@ -859,6 +901,7 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         (INITIAL_BACKOFF_MS * 2.0.pow(attempt - 1)).toLong().let { min(it, MAX_BACKOFF_MS) }
 
     private fun goToLogin(sessionExpired: Boolean, username: String? = credentialStore.read()?.username) {
+        if (sessionExpired) linkToOpen = pendingUrl
         startActivity(
             Intent(this, LoginActivity::class.java)
                 .putExtra(LoginActivity.EXTRA_SESSION_EXPIRED, sessionExpired)
@@ -989,6 +1032,9 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
                 " if (!a) return; var box = a.closest('#maviso'); a.closest('li').remove();" +
                 " if (!box.querySelector('li')) box.remove(); })();"
         private const val THEME_COOKIE_MAX_AGE_S = 31_536_000 // one year, same as the site's
+
+        // A link from another app waiting for the user to sign in.
+        private var linkToOpen: String? = null
 
         const val EXTRA_URL = "extra_url"
         // With EXTRA_URL: show it in the WebView even if it has a native screen.
