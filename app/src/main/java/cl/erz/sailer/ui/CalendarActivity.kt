@@ -43,7 +43,6 @@ import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.temporal.IsoFields
 import java.util.Locale
 import kotlin.math.abs
 
@@ -443,8 +442,7 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
             MODE_WEEK -> {
                 val monday = CalendarPeriods.monday(date)
                 val sunday = monday.plusDays(6)
-                getString(R.string.calendar_week_title, monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
-                    "${monday.format(short)} – ${sunday.format(short)}".trimDots()) + if (thisYear) "" else " ${date.year}"
+                "${monday.format(short)} – ${sunday.format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"
             }
             MODE_THREE_DAYS -> "${date.format(short)} – ${date.plusDays(2).format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"
             MODE_AGENDA -> "${date.format(short)} – ${date.plusDays(AGENDA_DAYS - 1).format(short)}".trimDots() + if (thisYear) "" else " ${date.year}"
