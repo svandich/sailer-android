@@ -5,7 +5,9 @@ import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import androidx.core.text.HtmlCompat
+import cl.erz.sailer.page.SiteClient
 import cl.erz.sailer.page.SiteEncoding
+import cl.erz.sailer.report.BugReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -37,6 +39,10 @@ class CalendarRepository(private val context: Context, private val base: String)
     class Page(val holidays: List<CalendarEvent>, val addEvent: Link?, val extraTabs: List<Link>)
     data class Link(val label: String, val url: String)
 
+    /** The last month page as the site sent it, for a bug report. */
+    @Volatile var source: SiteClient.Page? = null
+        private set
+
     private val dir = File(context.cacheDir, DISK_DIR)
     private val key = sha256(base)
 
@@ -55,7 +61,9 @@ class CalendarRepository(private val context: Context, private val base: String)
         runCatching { File(dir, "$key-$month.json").takeIf { it.exists() }?.readText()?.let(::pageFromJson) }.getOrNull()
 
     suspend fun fetchPage(month: YearMonth): Page = withContext(Dispatchers.IO) {
-        val html = get("${base}mes?fecha=${month.atDay(1)}", expectCalendar = false)
+        val url = "${base}mes?fecha=${month.atDay(1)}"
+        val html = get(url, expectCalendar = false)
+        source = SiteClient.Page(url, html).also(BugReport::saw)
         val page = parsePage(html)
         dir.mkdirs()
         File(dir, "$key-$month.json").writeText(pageToJson(page))

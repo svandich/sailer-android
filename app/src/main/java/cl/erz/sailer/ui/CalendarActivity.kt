@@ -27,6 +27,7 @@ import cl.erz.sailer.ui.calendar.CalendarPagerAdapter
 import cl.erz.sailer.ui.calendar.MonthGridView
 import cl.erz.sailer.ui.calendar.TimeGridView
 import cl.erz.sailer.page.SiteChanges
+import cl.erz.sailer.page.SiteClient
 import cl.erz.sailer.ui.page.SiteNavigator
 import cl.erz.sailer.ui.theme.Palette
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -529,6 +530,8 @@ class CalendarActivity : SailerActivity(), TimeGridView.Listener, MonthGridView.
         }
         return true
     }
+
+    override suspend fun shownPage() = SiteClient.Page(currentWebUrl(), repository.source?.html.orEmpty())
 
     private fun currentWebUrl(): String = if (mode == MODE_SUMMARY) "${base}resumen" else "$base$mode?fecha=$date"
 

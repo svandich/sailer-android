@@ -52,12 +52,14 @@ import cl.erz.sailer.auth.SecureCredentialStore
 import cl.erz.sailer.auth.UCursosAuthenticator
 import cl.erz.sailer.calendar.CalendarRepository
 import cl.erz.sailer.databinding.ActivityMainBinding
+import cl.erz.sailer.page.SiteClient
 import cl.erz.sailer.page.SitePage
 import cl.erz.sailer.page.Person
 import cl.erz.sailer.ui.page.ImageActivity
 import cl.erz.sailer.page.SiteRoutes
 import cl.erz.sailer.ui.page.PageFragment
 import cl.erz.sailer.ui.page.SiteNavigator
+import cl.erz.sailer.report.BugReport
 import cl.erz.sailer.settings.AppSettings
 import cl.erz.sailer.site.GroupRoles
 import cl.erz.sailer.site.SiteIcons
@@ -65,8 +67,11 @@ import cl.erz.sailer.site.SiteMenu
 import cl.erz.sailer.site.SitePlace
 import cl.erz.sailer.site.Trackers
 import cl.erz.sailer.ui.theme.Palette
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.min
 import kotlin.math.pow
@@ -178,6 +183,7 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
             }
         }
 
+        if (BugReport.hasUnseenCrash(this)) offerCrashReport()
         loadHome()
         // Closed by Android while something else was open: back to the page that was here.
         savedInstanceState?.getStringArrayList(STATE_PAGES)?.let { pages ->
@@ -390,6 +396,24 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         val action = place?.actions?.getOrNull(item.itemId)?.takeUnless { isShowingPage } ?: return super.onOptionsItemSelected(item)
         binding.webView.loadUrl(action.url)
         return true
+    }
+
+    override suspend fun shownPage(): SiteClient.Page? {
+        if (!::binding.isInitialized) return null
+        if (isShowingPage) return pageFragment.sourceOrAddress
+        val url = binding.webView.url ?: return null
+        val html = CompletableDeferred<String>()
+        binding.webView.evaluateJavascript(PAGE_SOURCE_JS) { html.complete(it) }
+        // Comes as a JSON string.
+        return SiteClient.Page(url, runCatching { JSONArray("[${html.await()}]").optString(0) }.getOrDefault(""))
+    }
+
+    /** The app closed with nothing on screen to say so (see CrashCatcher). */
+    private fun offerCrashReport() {
+        BugReport.markSeen(this)
+        Snackbar.make(binding.root, R.string.crash_unseen, Snackbar.LENGTH_LONG)
+            .setAction(R.string.crash_report) { startActivity(Intent(this, CrashActivity::class.java)) }
+            .show()
     }
 
     private val drawerActions = mutableMapOf<Int, () -> Unit>()
@@ -622,6 +646,7 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         GroupRoles.clear(this)
         SiteIcons.clearDiskCache(this)
         CalendarRepository.clearCache(this)
+        BugReport.clear(this)
         if (siteLogoutUrl == null || !isUCursosUrl(siteLogoutUrl)) {
             finishLogout()
             return
@@ -1003,6 +1028,12 @@ class HomeActivity : SailerActivity(), PageFragment.Host {
         private const val HOME_URL = "https://www.u-cursos.cl/"
         private const val LOGIN_PATH = "/login"
         private const val UCURSOS_HOST = "u-cursos.cl"
+
+        // The page as it is by now, without what's typed in a password field.
+        private const val PAGE_SOURCE_JS =
+            "(function() { var page = document.documentElement.cloneNode(true);" +
+                " page.querySelectorAll('input[type=password]').forEach(function(i) { i.removeAttribute('value'); });" +
+                " return page.outerHTML; })();"
 
         // Logged-out heuristic: the page offers a way to log in (a link/form
         // pointing at /login or the Cuenta Uchile auth endpoint, or a password

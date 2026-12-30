@@ -1,6 +1,7 @@
 package cl.erz.sailer.page
 
 import cl.erz.sailer.BuildConfig
+import cl.erz.sailer.report.BugReport
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -30,7 +31,7 @@ class SiteClient(private val context: Context) {
     class Upload(val field: String, val name: String, val type: String, val open: () -> InputStream)
 
     suspend fun page(url: String, post: List<Pair<String, String>>? = null, multipart: Boolean = false): Page = withContext(Dispatchers.IO) {
-        request(url, post, multipart, null) { connection, finalUrl -> Page(finalUrl, text(connection)) }
+        request(url, post, multipart, null) { connection, finalUrl -> Page(finalUrl, text(connection)).also(BugReport::saw) }
     }
 
     /** Runs one of the page's small actions (a star, a switch) and returns what it answers. */

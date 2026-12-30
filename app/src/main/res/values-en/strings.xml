@@ -49,6 +49,19 @@
     <string name="about_privacy">Privacy</string>
     <string name="about_accessibility">Accessibility</string>
 
+    <string name="report_title">Report a problem</string>
+    <string name="report_intro">Tell us what went wrong or what you expected to see.</string>
+    <string name="report_comment">What happened? (optional)</string>
+    <string name="report_page">Attach the page\'s code (HTML)</string>
+    <string name="report_screen">Attach the screenshot</string>
+    <string name="report_notice">Your mail app will open with a message to %1$s: nothing is sent until you send it there. The attachments may include your data or other people\'s, such as names, grades and messages.</string>
+    <string name="report_send">Continue in your mail app</string>
+    <string name="report_no_mail">There\'s no mail app. Write to us at %1$s.</string>
+    <string name="crash_title">Sailer closed</string>
+    <string name="crash_intro">Something went wrong and Sailer had to close. If you send us this report, we can fix it. To return to the app, go back.</string>
+    <string name="crash_unseen">Sailer closed because of an error last time.</string>
+    <string name="crash_report">Report</string>
+
     <string name="share_open">Open in Sailer</string>
     <string name="share_not_site">There\'s no U-Cursos link in that</string>
     <string name="settings_category_links">Links</string>

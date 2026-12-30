@@ -40,6 +40,9 @@ has none opens in the real site, so nothing is missing.
 - **Opens U-Cursos links.** Links to www.u-cursos.cl from other apps open in
   Sailer. Since Android 12 you have to allow it first, from Settings → Links;
   or share the link and pick "Open in Sailer".
+- **Report a problem.** From the three dots, or when the app crashes: it leaves a
+  mail ready with the page's HTML, a screenshot and what you want to tell us. You
+  choose what to attach.
 - **Your theme and language.** Ralsei, UCursos+, Classic (the colors of the
   website) or Cobalt2, each light or dark; Spanish or English. Kept even after you sign out.
 
@@ -65,13 +68,17 @@ Coming from 1.0.1? Uninstall it first: the app's signature changed.
 - No analytics, ads or trackers. Sailer has no servers of its own.
 - The site's own trackers are blocked too: Google Analytics, Google Fonts, and
   the counter that tells it who's online.
+- Bug reports go through your own mail app, and only if you send them. They can
+  include what was on the page, names and grades too.
 - Certificate errors are never ignored.
 - Signing out from the menu (Salir) deletes your saved credentials. Your
   theme and language settings stay on the phone.
 
 ## Help
 
-Found a bug or have an idea? [Open an issue](https://github.com/svandich/sailer-android/issues).
+Found a bug? In the app, tap the three dots → "Reportar un problema". You can
+also write to dev.sailer@erz.cl or [open an issue](https://github.com/svandich/sailer-android/issues); issues are public, so
+don't attach pages or screenshots with people's data there.
 
 Working on the code? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 

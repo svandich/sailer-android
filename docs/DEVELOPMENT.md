@@ -159,7 +159,9 @@ app/src/main/java/cl/erz/sailer/
     SitePlace.kt              - a course's name and sections
     SvgText.kt                - text in the site's SVGs, for AndroidSVG
     Trackers.kt               - what the site's pages aren't allowed to load
+  report/                     - what goes in a bug report, and catching crashes
   ui/
+    ReportActivity.kt         - reviews a bug report and leaves it in the mail app
     WelcomeActivity.kt        - first launch: language, then theme, then LoginActivity
     LoginActivity.kt          - native login form
     HomeActivity.kt           - hosts u-cursos.cl in a left-drawer shell, auto-recovers on failure
@@ -233,6 +235,23 @@ between the two themes the swipe is at. A new theme shows up there by itself.
 file, and replaces only the socket that counts who's online: live comments use
 another one. The libraries' own telemetry (WebView metrics, ML Kit) is turned off
 in the manifest.
+
+## Bug reports
+
+`SailerActivity` adds "Reportar un problema" to every top bar's menu. It saves a
+`report/BugReport` in `cacheDir/report` (the page as the site sent it, or the
+WebView's DOM; a `PixelCopy` of the window) and opens `ReportActivity`, which leaves
+it in a mail to `dev.sailer@erz.cl`. Nothing is sent until the user does.
+
+`report/CrashCatcher` does the same with an uncaught exception, plus its trace, and
+opens `CrashActivity`, which runs in a process of its own (`:crash`): don't touch the
+WebView there. If nothing was on screen, `HomeActivity` offers it the next time. It
+doesn't see native crashes (the WebView's own) nor the app not responding.
+
+The mail intent has no type on purpose: with one, Android looks for it in the
+`mailto:` selector too and finds no app. To try a crash:
+`adb shell am crash $(adb shell pidof cl.erz.sailer.debug)` (by package name it hits
+the WebView's process instead).
 
 ## Drawer and site chrome
 

@@ -98,6 +98,9 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
     private var post: List<Pair<String, String>>? = null
     var page: SitePage? = null
         private set
+    // The page as the site sent it, for a bug report.
+    private var source: SiteClient.Page? = null
+    val sourceOrAddress get() = source ?: url?.let { SiteClient.Page(it, "") }
     private var blocks: List<Block> = emptyList()
     private var next: String? = null
     private var pagesLoaded = 1
@@ -219,6 +222,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
         binding.errorBox.visibility = View.GONE
         binding.swipe.isRefreshing = true
         if (!isSame) {
+            source = null
             filter = ""
             binding.action.visibility = View.GONE
             adapter.submit(emptyList(), isLoadingMore = false, clampPosts = true)
@@ -226,6 +230,7 @@ class PageFragment : Fragment(), PageAdapter.Listener, MenuProvider {
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val loaded = client.page(url, post)
+                source = loaded
                 val finalUrl = loaded.url
                 if (CalendarActivity.isCalendarUrl(finalUrl) || !SiteRoutes.isNative(finalUrl)) {
                     host.onNotNative(finalUrl)

@@ -151,6 +151,20 @@
             android:parentActivityName=".ui.HomeActivity"
             android:theme="@style/Theme.Sailer" />
 
+        <activity
+            android:name=".ui.ReportActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Sailer"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Shown when the app has just crashed, so it can't be in its process. -->
+        <activity
+            android:name=".ui.CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.Sailer"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Lets AppCompat persist the per-app language (AppSettings.applyLanguage)
              itself on API < 33; on 33+ the system stores it. -->
         <service

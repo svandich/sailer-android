@@ -41,6 +41,8 @@ class PageActivity : SailerActivity(), PageFragment.Host {
         fragment.load(url, if (names != null && values != null) names.zip(values) else null)
     }
 
+    override suspend fun shownPage() = fragment.sourceOrAddress
+
     // Another section of the same course takes this page's place.
     private fun open(url: String) {
         if (SiteRoutes.isNative(url) && !CalendarActivity.isCalendarUrl(url)) fragment.load(url) else SiteNavigator.open(this, url)
