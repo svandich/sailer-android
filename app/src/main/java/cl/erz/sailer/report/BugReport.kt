@@ -2,6 +2,7 @@ package cl.erz.sailer.report
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -19,6 +20,7 @@ object BugReport {
 
     const val ADDRESS = "dev.sailer@erz.cl"
     private const val DIR = "report"
+    private const val ANY_TYPE = "*/*"
 
     // The site's last page that was fetched: what a crash is most likely about.
     @Volatile private var lastPage: SiteClient.Page? = null
@@ -69,18 +71,27 @@ object BugReport {
         dir(context).deleteRecursively()
     }
 
-    /** A message to [ADDRESS] in the user's mail app. */
+    /** The mail apps that take files. */
+    fun mailApps(context: Context): List<ResolveInfo> {
+        val packages = context.packageManager
+        return packages.queryIntentActivities(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")), 0)
+            .distinctBy { it.activityInfo.packageName }
+            .mapNotNull { packages.resolveActivity(Intent(Intent.ACTION_SEND_MULTIPLE).setType(ANY_TYPE).setPackage(it.activityInfo.packageName), 0) }
+    }
+
+    /**
+     * A message to [ADDRESS], for one of [mailApps]. With its type: without one
+     * K-9 Mail leaves the files out, and with one a `mailto:` selector finds no app.
+     */
     fun email(context: Context, comment: String, url: String?, crash: String?, files: List<File>): Intent {
         val uris = ArrayList<Uri>(files.map { FileProvider.getUriForFile(context, "${context.packageName}.files", it) })
         return Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setType(ANY_TYPE)
             .putExtra(Intent.EXTRA_EMAIL, arrayOf(ADDRESS))
             .putExtra(Intent.EXTRA_SUBJECT, subject(BuildConfig.VERSION_NAME, crash))
             .putExtra(Intent.EXTRA_TEXT, body(comment, url, crash, device()))
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // Only mail apps, though it carries files. Without a type: Android would
-            // look for it in the selector too, and no mail app has one there.
-            .apply { selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) }
     }
 
     private fun device() = "Sailer ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}${if (BuildConfig.DEBUG) ", debug" else ""})\n" +

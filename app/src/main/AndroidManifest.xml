@@ -13,6 +13,14 @@
         android:name="android.hardware.camera.any"
         android:required="false" />
 
+    <!-- To find the mail apps, for bug reports. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SailerApplication"
         android:allowBackup="false"

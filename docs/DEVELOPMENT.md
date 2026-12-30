@@ -248,8 +248,9 @@ opens `CrashActivity`, which runs in a process of its own (`:crash`): don't touc
 WebView there. If nothing was on screen, `HomeActivity` offers it the next time. It
 doesn't see native crashes (the WebView's own) nor the app not responding.
 
-The mail intent has no type on purpose: with one, Android looks for it in the
-`mailto:` selector too and finds no app. To try a crash:
+The mail is handed straight to one of the installed mail apps (`BugReport.mailApps`),
+with a type: K-9 Mail drops the attachments of a message without one, and with one a
+`mailto:` selector finds no app. To try a crash:
 `adb shell am crash $(adb shell pidof cl.erz.sailer.debug)` (by package name it hits
 the WebView's process instead).
 

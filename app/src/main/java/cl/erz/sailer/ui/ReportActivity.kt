@@ -3,6 +3,7 @@ package cl.erz.sailer.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ResolveInfo
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
@@ -10,6 +11,7 @@ import androidx.activity.addCallback
 import cl.erz.sailer.R
 import cl.erz.sailer.databinding.ActivityReportBinding
 import cl.erz.sailer.report.BugReport
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 
 /** Reviews a [BugReport] and leaves it written in the user's mail app, for them to send. */
@@ -53,16 +55,28 @@ open class ReportActivity : SailerActivity() {
                 report.screen.takeIf { screen != null && binding.withScreen.isChecked },
             )
             val email = BugReport.email(this, binding.comment.text.toString(), report.url, report.crash?.readText(), files)
-            try {
-                startActivity(email)
-                isInMail = true
-            } catch (e: ActivityNotFoundException) {
-                Snackbar.make(binding.root, getString(R.string.report_no_mail, BugReport.ADDRESS), Snackbar.LENGTH_INDEFINITE)
+            val apps = BugReport.mailApps(this)
+            when (apps.size) {
+                0 -> Snackbar.make(binding.root, getString(R.string.report_no_mail, BugReport.ADDRESS), Snackbar.LENGTH_INDEFINITE)
                     .setAnchorView(binding.notice) // The button would cover it.
                     // Whatever else can take it: some mail apps don't say they are.
-                    .setAction(R.string.share_chooser_title) { startActivity(Intent.createChooser(email.apply { selector = null }.setType("*/*"), null)) }
+                    .setAction(R.string.share_chooser_title) { startActivity(Intent.createChooser(email, null)) }
+                    .show()
+                1 -> open(email, apps[0])
+                else -> MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.report_send)
+                    .setItems(apps.map { it.loadLabel(packageManager) }.toTypedArray()) { _, i -> open(email, apps[i]) }
                     .show()
             }
+        }
+    }
+
+    private fun open(email: Intent, app: ResolveInfo) {
+        try {
+            startActivity(email.setClassName(app.activityInfo.packageName, app.activityInfo.name))
+            isInMail = true
+        } catch (e: ActivityNotFoundException) { // Uninstalled meanwhile.
+            startActivity(Intent.createChooser(email.setComponent(null), null))
         }
     }
 
