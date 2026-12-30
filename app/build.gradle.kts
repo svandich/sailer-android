@@ -20,8 +20,8 @@ android {
         applicationId = "cl.erz.sailer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.1.3"
+        versionCode = 8
+        versionName = "1.1.4"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         buildConfigField("boolean", "READ_ONLY", "false")
     }
